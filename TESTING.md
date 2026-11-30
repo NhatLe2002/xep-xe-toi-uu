@@ -16,7 +16,7 @@ Mở https://nhatle2002.github.io/xep-xe-toi-uu/ trên điện thoại rồi đ�
 
 ## Kết quả & tài xế
 - [ ] Bấm Tối ưu → tab Kết quả; chạm một chuyến → bản đồ chỉ hiện chuyến đó.
-- [ ] "Dẫn đường Google Maps" / "Đoạn 1, 2…": mở app Google Maps với đúng thứ tự điểm.
+- [ ] "Dẫn đường Google Maps" / "Đoạn 1, 2…": mở app Google Maps, có nút **Bắt đầu/Start** (không chỉ Preview), đúng thứ tự điểm.
 - [ ] "Gửi cho tài xế": bảng chia sẻ hiện ra → gửi qua Zalo → link trong tin nhắn bấm được.
 
 ## Chuyển dữ liệu

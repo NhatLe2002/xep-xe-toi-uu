@@ -433,7 +433,9 @@
   // Google Maps giới hạn số điểm dừng trung gian trong 1 link: 3 trên trình duyệt điện thoại, 9 trên máy tính.
   // Chuyến dài được chia thành nhiều đoạn nối tiếp nhau (điểm cuối đoạn trước = điểm đầu đoạn sau).
   const isPhone = () => window.matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  function gmapsLegs(route, maxWp) {
+  // forDriver = true: bỏ tham số origin → Google Maps lấy vị trí hiện tại của điện thoại làm điểm đi,
+  // nhờ vậy có nút "Bắt đầu/Start". Nếu đặt origin khác vị trí hiện tại, Google Maps chỉ cho "Xem trước/Preview".
+  function gmapsLegs(route, maxWp, forDriver) {
     const byId = new Map(state.orders.map((o) => [o.id, o]));
     const ll = (p) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
     const pts = [{ p: state.depot, label: 'Kho' }];
@@ -446,7 +448,7 @@
       const wps = pts.slice(start + 1, end).map((x) => ll(x.p)).join('|');
       legs.push({
         label: `${pts[start].label} → ${pts[end].label}`,
-        href: `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${encodeURIComponent(ll(pts[start].p))}&destination=${encodeURIComponent(ll(pts[end].p))}${wps ? '&waypoints=' + encodeURIComponent(wps) : ''}`,
+        href: `https://www.google.com/maps/dir/?api=1&travelmode=driving${forDriver ? '' : '&origin=' + encodeURIComponent(ll(pts[start].p))}&destination=${encodeURIComponent(ll(pts[end].p))}${wps ? '&waypoints=' + encodeURIComponent(wps) : ''}`,
       });
       start = end;
     }
@@ -458,9 +460,12 @@
     const lines = [`Chuyến ${ri + 1} – ${route.vehicleName}`, `Quãng đường ~${fmt(route.distanceKm)} km · ${fmt(route.loadKg, 0)} kg · Chi phí ${vnd(route.cost)}`];
     route.stops.forEach((id, k) => { const o = byId.get(id); if (o) lines.push(`${k + 1}. ${o.name} (${fmt(o.weight, 0)} kg)`); });
     // Tài xế mở trên điện thoại → luôn dùng giới hạn của điện thoại
-    const legs = gmapsLegs(route, 3);
-    if (legs.length === 1) lines.push('Dẫn đường: ' + legs[0].href);
-    else legs.forEach((l, k) => lines.push(`Dẫn đường đoạn ${k + 1} (${l.label}): ${l.href}`));
+    const legs = gmapsLegs(route, 3, true);
+    if (legs.length === 1) lines.push('Dẫn đường (mở khi đang ở kho): ' + legs[0].href);
+    else {
+      lines.push('Dẫn đường: mở từng đoạn khi đã tới điểm đầu của đoạn đó.');
+      legs.forEach((l, k) => lines.push(`Đoạn ${k + 1} (${l.label}): ${l.href}`));
+    }
     return lines.join('\n');
   }
 
@@ -524,9 +529,9 @@
         <ol class="stops">${route.stops.map((id) => { const o = byId.get(id); return o ? `<li>${esc(o.name)} <small>(${fmt(o.weight, 0)} kg)</small></li>` : ''; }).join('')}</ol>
         <div class="route-actions">
           ${(() => {
-            const legs = gmapsLegs(route, isPhone() ? 3 : 9);
+            const legs = gmapsLegs(route, isPhone() ? 3 : 9, isPhone());
             if (legs.length === 1) return `<a href="${legs[0].href}" target="_blank" rel="noopener">Dẫn đường Google Maps</a>`;
-            return `<span class="legs-label">Dẫn đường Google Maps theo đoạn:</span>` + legs.map((l, k) => `<a href="${l.href}" target="_blank" rel="noopener">Đoạn ${k + 1}: ${esc(l.label)}</a>`).join('');
+            return `<span class="legs-label">Dẫn đường Google Maps theo đoạn${isPhone() ? ' — mở đoạn tiếp theo khi đã tới điểm đầu của đoạn đó' : ''}:</span>` + legs.map((l, k) => `<a href="${l.href}" target="_blank" rel="noopener">Đoạn ${k + 1}: ${esc(l.label)}</a>`).join('');
           })()}
           <button data-copy="${ri}">${isPhone() && navigator.share ? 'Gửi cho tài xế' : 'Sao chép cho tài xế'}</button>
         </div>
