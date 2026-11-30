@@ -217,9 +217,19 @@
     if (state.depot) {
       el.innerHTML = `<span class="dot"></span><span style="flex:1"><b>${esc(state.depot.name || 'Kho')}</b><br><small>${state.depot.lat.toFixed(5)}, ${state.depot.lng.toFixed(5)}</small></span><button class="btn" id="btnMoveDepot">Đổi</button>`;
     } else {
-      el.innerHTML = `<span class="dot"></span><span style="flex:1">Chưa có kho — chọn <b>Đặt kho</b> rồi chạm bản đồ</span><button class="btn primary" id="btnMoveDepot">Đặt kho</button>`;
+      el.innerHTML = `<span class="dot"></span><span style="flex:1">Chưa có kho — chạm bản đồ, tìm địa chỉ, hoặc dùng vị trí hiện tại</span><button class="btn primary" id="btnMoveDepot">Đặt kho</button>`;
     }
+    el.insertAdjacentHTML('beforeend', '<button class="btn" id="btnGeoDepot" title="Đặt kho tại vị trí hiện tại">📍</button>');
     $('#btnMoveDepot').onclick = () => { setMode('depot'); toast('Chạm lên bản đồ hoặc tìm địa chỉ để đặt kho'); };
+    $('#btnGeoDepot').onclick = () => {
+      if (!navigator.geolocation) { toast('Thiết bị không hỗ trợ định vị'); return; }
+      toast('Đang lấy vị trí…');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { map.setView([pos.coords.latitude, pos.coords.longitude], 16); setDepot(pos.coords.latitude, pos.coords.longitude, 'Kho (vị trí hiện tại)'); },
+        (err) => toast(err.code === 1 ? 'Bạn chưa cho phép truy cập vị trí' : 'Không lấy được vị trí'),
+        { enableHighAccuracy: true, timeout: 15000 }
+      );
+    };
   }
 
   function renderOrderTotals() {
@@ -284,7 +294,7 @@
   function flashOrder(id, focus) {
     const li = document.querySelector(`#orderList .item[data-id="${id}"]`);
     if (!li) return;
-    li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    li.scrollIntoView({ block: 'center', behavior: 'smooth' });
     li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash');
     if (focus) {
       const w = li.querySelector('[data-f="weight"]');
@@ -352,6 +362,9 @@
   $('#setRoadFactor').addEventListener('input', (e) => { state.settings.roadFactor = Number(e.target.value) || 1.3; save(); invalidateResult(); });
   $('#setReturn').addEventListener('change', (e) => { state.settings.returnToDepot = e.target.checked; save(); invalidateResult(); });
   $('#setTime').addEventListener('input', (e) => { state.settings.timeLimitSec = Math.min(60, Math.max(1, Number(e.target.value) || 3)); save(); });
+  // Khi rời ô nhập, hiện lại giá trị thực đang dùng (đã giới hạn trong khoảng hợp lệ)
+  $('#setTime').addEventListener('change', renderSettings);
+  $('#setRoadFactor').addEventListener('change', () => { if (state.settings.roadFactor < 1) state.settings.roadFactor = 1; save(); renderSettings(); });
 
   // ---------------- Solve ----------------
   let worker = null;
@@ -417,22 +430,71 @@
     }
   }
 
-  function gmapsLink(route) {
+  // Google Maps giới hạn số điểm dừng trung gian trong 1 link: 3 trên trình duyệt điện thoại, 9 trên máy tính.
+  // Chuyến dài được chia thành nhiều đoạn nối tiếp nhau (điểm cuối đoạn trước = điểm đầu đoạn sau).
+  const isPhone = () => window.matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  function gmapsLegs(route, maxWp) {
     const byId = new Map(state.orders.map((o) => [o.id, o]));
-    const stops = route.stops.map((id) => byId.get(id)).filter(Boolean).map((o) => `${o.lat.toFixed(6)},${o.lng.toFixed(6)}`);
-    const d = `${state.depot.lat.toFixed(6)},${state.depot.lng.toFixed(6)}`;
-    const dest = state.settings.returnToDepot ? d : stops.pop();
-    const wps = stops.join('|');
-    return `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${encodeURIComponent(d)}&destination=${encodeURIComponent(dest)}${wps ? '&waypoints=' + encodeURIComponent(wps) : ''}`;
+    const ll = (p) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+    const pts = [{ p: state.depot, label: 'Kho' }];
+    route.stops.forEach((id, k) => { const o = byId.get(id); if (o) pts.push({ p: o, label: String(k + 1) }); });
+    if (state.settings.returnToDepot) pts.push({ p: state.depot, label: 'Kho' });
+    const legs = [];
+    let start = 0;
+    while (start < pts.length - 1) {
+      const end = Math.min(start + maxWp + 1, pts.length - 1);
+      const wps = pts.slice(start + 1, end).map((x) => ll(x.p)).join('|');
+      legs.push({
+        label: `${pts[start].label} → ${pts[end].label}`,
+        href: `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${encodeURIComponent(ll(pts[start].p))}&destination=${encodeURIComponent(ll(pts[end].p))}${wps ? '&waypoints=' + encodeURIComponent(wps) : ''}`,
+      });
+      start = end;
+    }
+    return legs;
   }
 
   function routeText(route, ri) {
     const byId = new Map(state.orders.map((o) => [o.id, o]));
     const lines = [`Chuyến ${ri + 1} – ${route.vehicleName}`, `Quãng đường ~${fmt(route.distanceKm)} km · ${fmt(route.loadKg, 0)} kg · Chi phí ${vnd(route.cost)}`];
     route.stops.forEach((id, k) => { const o = byId.get(id); if (o) lines.push(`${k + 1}. ${o.name} (${fmt(o.weight, 0)} kg)`); });
-    lines.push('Bản đồ: ' + gmapsLink(route));
+    // Tài xế mở trên điện thoại → luôn dùng giới hạn của điện thoại
+    const legs = gmapsLegs(route, 3);
+    if (legs.length === 1) lines.push('Dẫn đường: ' + legs[0].href);
+    else legs.forEach((l, k) => lines.push(`Dẫn đường đoạn ${k + 1} (${l.label}): ${l.href}`));
     return lines.join('\n');
   }
+
+  // Sao chép: thử Clipboard API → execCommand → nếu đều bị chặn thì hiện hộp văn bản để người dùng tự chọn & sao chép
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* thử cách khác */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) return true;
+    } catch (e) { /* bỏ qua */ }
+    return false;
+  }
+
+  function showTextDialog(title, text) {
+    const dlg = $('#textDialog');
+    $('#textDialogTitle').textContent = title;
+    const ta = $('#textDialogBody');
+    ta.value = text;
+    dlg.hidden = false;
+    ta.focus();
+    ta.select();
+  }
+  $('#textDialogClose').addEventListener('click', () => { $('#textDialog').hidden = true; });
+  $('#textDialog').addEventListener('click', (e) => { if (e.target.id === 'textDialog') e.target.hidden = true; });
 
   function renderResult() {
     const el = $('#resultBody');
@@ -461,8 +523,12 @@
         ${uv != null ? `<div class="bar-label"><span>Thể tích</span><span>${fmt(route.loadM3, 2)} m³ · ${fmt(uv * 100, 0)}%</span></div><div class="bar"><i style="width:${uv * 100}%"></i></div>` : ''}
         <ol class="stops">${route.stops.map((id) => { const o = byId.get(id); return o ? `<li>${esc(o.name)} <small>(${fmt(o.weight, 0)} kg)</small></li>` : ''; }).join('')}</ol>
         <div class="route-actions">
-          <a href="${gmapsLink(route)}" target="_blank" rel="noopener">Dẫn đường Google Maps</a>
-          <button data-copy="${ri}">Sao chép cho tài xế</button>
+          ${(() => {
+            const legs = gmapsLegs(route, isPhone() ? 3 : 9);
+            if (legs.length === 1) return `<a href="${legs[0].href}" target="_blank" rel="noopener">Dẫn đường Google Maps</a>`;
+            return `<span class="legs-label">Dẫn đường Google Maps theo đoạn:</span>` + legs.map((l, k) => `<a href="${l.href}" target="_blank" rel="noopener">Đoạn ${k + 1}: ${esc(l.label)}</a>`).join('');
+          })()}
+          <button data-copy="${ri}">${isPhone() && navigator.share ? 'Gửi cho tài xế' : 'Sao chép cho tài xế'}</button>
         </div>
       </li>`;
     });
@@ -474,10 +540,12 @@
     if (copy) {
       const ri = Number(copy.dataset.copy);
       const text = routeText(state.result.routes[ri], ri);
-      try {
-        if (navigator.share && window.matchMedia('(max-width: 820px)').matches) await navigator.share({ text });
-        else { await navigator.clipboard.writeText(text); toast('Đã sao chép lộ trình'); }
-      } catch (err) { /* người dùng huỷ */ }
+      if (isPhone() && navigator.share) {
+        try { await navigator.share({ title: `Chuyến ${ri + 1}`, text }); return; }
+        catch (err) { if (err && err.name === 'AbortError') return; /* share lỗi → sao chép */ }
+      }
+      if (await copyText(text)) toast('Đã sao chép lộ trình — dán vào Zalo/SMS để gửi tài xế');
+      else showTextDialog(`Chuyến ${ri + 1} – chọn và sao chép`, text);
       return;
     }
     if (e.target.closest('a')) return;
@@ -546,10 +614,22 @@
 
   function exportData() {
     const data = { app: 'xep-xe-toi-uu', version: 1, exportedAt: new Date().toISOString(), depot: state.depot, orders: state.orders, vehicles: state.vehicles, settings: state.settings };
+    const fname = `xep-xe-${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    // Trên điện thoại: mở bảng chia sẻ (gửi thẳng qua Zalo/Drive/email); nếu không được thì tải file về
+    if (isPhone() && navigator.canShare) {
+      const file = new File([blob], fname, { type: 'application/json' });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Dữ liệu Xếp Xe' }).catch((err) => { if (err.name !== 'AbortError') downloadBlob(blob, fname); });
+        return;
+      }
+    }
+    downloadBlob(blob, fname);
+  }
+  function downloadBlob(blob, fname) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `xep-xe-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

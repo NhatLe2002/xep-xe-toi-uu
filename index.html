@@ -98,6 +98,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <div class="dialog-backdrop" id="textDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="textDialogTitle">
+      <h3 id="textDialogTitle"></h3>
+      <p class="hint">Trình duyệt không cho tự sao chép. Văn bản đã được chọn sẵn, hãy nhấn giữ → Sao chép.</p>
+      <textarea id="textDialogBody" readonly rows="10"></textarea>
+      <button class="btn primary big" id="textDialogClose">Đóng</button>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="js/optimizer.js"></script>
   <script src="js/app.js"></script>

@@ -59,8 +59,8 @@
     const depot = input.depot;
     const orders = (input.orders || []).map((o) => ({
       ...o,
-      weight: num(o.weight, 0),
-      volume: num(o.volume, 0),
+      weight: Math.max(0, num(o.weight, 0)),
+      volume: Math.max(0, num(o.volume, 0)),
     }));
     const types = (input.vehicles || [])
       .map((v) => ({
@@ -69,7 +69,8 @@
         capacityM3: num(v.capacityM3, Infinity) || Infinity,
         fixedCost: num(v.fixedCost, 0),
         costPerKm: num(v.costPerKm, 0),
-        count: Math.max(0, Math.floor(num(v.count, 1))),
+        // Ô số xe để trống = không giới hạn
+        count: v.count === '' || v.count == null ? 9999 : Math.max(0, Math.floor(num(v.count, 1))),
         maxKm: num(v.maxKm, 0) > 0 ? num(v.maxKm, 0) : Infinity,
       }))
       .filter((v) => v.count > 0);
@@ -321,7 +322,7 @@
         const res = localSearch(init, deadline);
         if (!best || res.cost < best.cost) best = res;
         iter++;
-      } while (Date.now() < deadline && iter < 500);
+      } while (Date.now() < deadline && iter < 100000);
     } else {
       best = { routes: [], cost: 0 };
     }
