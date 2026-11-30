@@ -1,0 +1,16 @@
+{
+  "name": "Xếp Xe Tối Ưu",
+  "short_name": "Xếp Xe",
+  "description": "Chia đơn hàng cho xe và xếp lộ trình giao hàng với chi phí thấp nhất.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f6f4",
+  "theme_color": "#1f6f5c",
+  "lang": "vi",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
