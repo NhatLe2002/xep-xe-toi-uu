@@ -85,19 +85,22 @@
   // Nền bản đồ: thử lần lượt các máy chủ ô bản đồ miễn phí, không cần khoá API.
   // Một số mạng chặn tile.openstreetmap.org; khi máy chủ đang dùng không tải được ô nào
   // thì tự chuyển sang máy chủ kế tiếp và nhớ lựa chọn trên máy này.
-  const TILE_KEY = 'xepxe.tiles2';
+  const TILE_KEY = 'xepxe.tiles3';
   const TILES = [
     ['osm', 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }],
-    ['osmde', 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }],
+    // Esri tải nhanh gấp ~2 lần openstreetmap.de khi đo từ Việt Nam (máy chủ CDN toàn cầu)
     ['esri', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }],
+    ['osmde', 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }],
   ];
+  // Mượt hơn khi zoom/kéo: giữ thêm ô quanh khung nhìn, không tải ô trung gian trong lúc đang zoom
+  const TILE_OPTS = { keepBuffer: 4, updateWhenZooming: false, updateWhenIdle: true };
   let tileIdx = 0;
   try { tileIdx = Math.max(0, TILES.findIndex((t) => t[0] === localStorage.getItem(TILE_KEY))); } catch (e) { /* bỏ qua */ }
   let tileLayer = null;
   function useTiles(idx) {
     tileIdx = idx;
     if (tileLayer) map.removeLayer(tileLayer);
-    tileLayer = L.tileLayer(TILES[idx][1], TILES[idx][2]).addTo(map);
+    tileLayer = L.tileLayer(TILES[idx][1], Object.assign({}, TILE_OPTS, TILES[idx][2])).addTo(map);
     if (idx >= TILES.length - 1) return;
     let ok = 0, fail = 0;
     tileLayer.on('tileload', () => { ok++; });
