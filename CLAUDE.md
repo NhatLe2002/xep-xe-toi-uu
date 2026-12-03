@@ -8,7 +8,7 @@ Web app tĩnh (HTML/CSS/JS thuần, không build, không framework) để chia �
 - `js/optimizer.js` — bộ giải HFCVRP thuần (không phụ thuộc DOM); dùng được ở browser, Web Worker và Node (`module.exports`).
 - `js/worker.js` — chạy optimizer trong Web Worker.
 - `js/sync.js` — đồng bộ với máy chủ (`/api/*`): dữ liệu làm việc có phiên bản (409 khi thiết bị khác ghi trước), lịch sử lưu local key `xepxe.history`, meta key `xepxe.sync`. Không có `/api` thì tự tắt.
-- `functions/api/*` — Cloudflare Pages Functions + D1 (binding `DB`); `server/auth.js` kiểm JWT Cloudflare Access (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`), `DEV_USER` chỉ dùng khi chạy thử. Hướng dẫn triển khai: `DEPLOY.md`.
+- `functions/api/*` — Cloudflare Pages Functions + D1 (binding `DB`); `server/auth.js` kiểm JWT Cloudflare Access (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`), `DEV_USER` chỉ dùng khi chạy thử. `functions/api/geo.js` tìm địa chỉ qua Goong (khoá ở biến `GOONG_API_KEY`); thiếu khoá/lỗi thì app dùng Photon/Nominatim. Hướng dẫn triển khai: `DEPLOY.md`.
 - `sw.js`, `manifest.webmanifest`, `icons/` — PWA. Khi đổi file trong app shell, tăng `CACHE` trong `sw.js`.
 - `tests/optimizer.test.js` — chạy `node tests/optimizer.test.js`.
 - `tests/e2e.js` — kiểm thử giao diện bằng Playwright (máy tính + iPhone, đồng bộ 2 thiết bị, bản tĩnh, service worker). Cần wrangler (:8788) và máy chủ tĩnh (:5173); xem đầu file.

@@ -66,6 +66,17 @@ Biểu tượng đồng bộ:
 
 Nếu sửa trên hai thiết bị khi một bên mất mạng, lúc có mạng lại app sẽ hỏi giữ bản nào.
 
+## 6. (Tuỳ chọn) Tìm đúng số nhà bằng Goong
+Ô tìm địa chỉ mặc định dùng dữ liệu OpenStreetMap (Photon), thường thiếu số nhà ở Việt Nam. Goong (goong.io) có dữ liệu số nhà đầy đủ; gói miễn phí khoảng 1.000 lượt/ngày, không cần thẻ.
+
+1. Vào https://account.goong.io, đăng nhập bằng Google hoặc đăng ký bằng email. Tài khoản được kích hoạt tự động (có thể mất tới 24 giờ).
+2. Bổ sung số điện thoại trong phần thông tin tài khoản (cần có mới tạo được khoá).
+3. Màn hình **Tổng quan** → thẻ **API Key** → **Tạo Key** → ô **Kiểu API Key** chọn **API Key** (không phải *Maptiles key*). Không cần đặt giới hạn trang web/IP (khoá chỉ nằm trên máy chủ Cloudflare). Sao chép chuỗi khoá.
+4. Cloudflare → dự án Pages → **Settings** → **Variables and Secrets** → **Add** → kiểu **Secret**, tên `GOONG_API_KEY`, giá trị là khoá vừa chép (Production).
+5. **Deployments** → **Retry deployment** bản mới nhất.
+
+App gọi Goong qua `/api/geo` nên khoá không lộ ra trình duyệt và chỉ người đã đăng nhập mới dùng được. Khi chưa có khoá, Goong lỗi hoặc hết lượt trong ngày, ô tìm kiếm tự quay về Photon.
+
 ## Chuyển dữ liệu đang có trên máy lên máy chủ
 Nếu điện thoại/máy tính đã có dữ liệu ở bản GitHub Pages cũ: menu ⋯ → **Xuất file** ở bản cũ, rồi mở bản Cloudflare → menu ⋯ → **Nhập file**.
 (Dữ liệu trình duyệt gắn với từng địa chỉ web, nên bản `pages.dev` không tự thấy dữ liệu của bản `github.io`.)
