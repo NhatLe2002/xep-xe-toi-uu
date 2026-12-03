@@ -348,6 +348,14 @@
   }
   $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
+  // Dòng tóm tắt ở khung thu gọn: "3 đơn · 6 xe · 1.234.000 đ"
+  function updatePeek() {
+    const el = $('#sheetPeek');
+    if (!el) return;
+    const r = state.result && state.result.ok ? state.result : null;
+    el.innerHTML = `<b>${state.orders.length} đơn</b> · ${$('#cntVehicles').textContent} xe` + (r ? ` · <b>${vnd(r.totalCost)}</b>` : '');
+  }
+
   // ---------------- Khung dưới vuốt lên/xuống (điện thoại) ----------------
   // Kéo thanh nắm hoặc dải tab: lên = mở rộng, xuống = thu gọn (còn tab + nút Tối ưu) để xem bản đồ.
   // Chạm thanh nắm: thu gọn ↔ vừa. Chỉ đổi chiều cao hàng bản đồ (--map-h), ResizeObserver lo phần Leaflet.
@@ -360,11 +368,23 @@
     const ORDER = ['expanded', 'mid', 'collapsed']; // bản đồ thấp → cao
     const LIFT = 14; // .panel có margin-top: -14px (bo góc đè lên bản đồ)
     const api = { state: 'mid', set };
+    const footer = $('.panel-footer');
+    const peek = $('#sheetPeek');
+    // Đo cả hai kiểu khung: đủ (thanh nắm + tab + nút Tối ưu) và mỏng (thu gọn: thanh nắm + một dòng)
     function heights() {
       const H = layout.clientHeight;
-      const minPanel = handle.offsetHeight + tabs.offsetHeight + $('.panel-footer').offsetHeight - LIFT;
+      const was = layout.classList.contains('sheet-collapsed');
+      layout.classList.add('sheet-collapsed');
+      const thin = handle.offsetHeight + footer.offsetHeight - LIFT;
+      layout.classList.remove('sheet-collapsed');
+      const full = handle.offsetHeight + tabs.offsetHeight + footer.offsetHeight - LIFT;
+      layout.classList.toggle('sheet-collapsed', was);
       const mid = Math.round(H * 0.42);
-      return { expanded: Math.min(mid, Math.max(72, Math.round(H * 0.12))), mid, collapsed: Math.max(mid, H - minPanel) };
+      return {
+        expanded: Math.min(mid, Math.max(72, Math.round(H * 0.12))), mid,
+        collapsed: Math.max(mid, H - thin),
+        fullMin: Math.max(mid, H - full), // kéo quá mức này thì chuyển sang khung mỏng
+      };
     }
     function apply(px, anim) {
       layout.classList.toggle('sheet-anim', !!anim);
@@ -373,6 +393,7 @@
     function set(st, anim = true) {
       api.state = st;
       layout.classList.toggle('sheet-collapsed', st === 'collapsed');
+      if (st === 'collapsed') updatePeek();
       handle.setAttribute('aria-expanded', String(st !== 'collapsed'));
       if (mq.matches) apply(heights()[st], anim);
       else layout.style.setProperty('--map-h', '');
@@ -380,7 +401,7 @@
     let drag = null;
     function down(e) {
       if (!mq.matches || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      drag = { id: e.pointerId, el: e.currentTarget, x0: e.clientX, y0: e.clientY, h0: mapWrap.offsetHeight, moved: false, t: [] };
+      drag = { id: e.pointerId, el: e.currentTarget, x0: e.clientX, y0: e.clientY, h0: mapWrap.offsetHeight, h: heights(), moved: false, t: [] };
     }
     function move(e) {
       if (!drag || e.pointerId !== drag.id) return;
@@ -393,10 +414,12 @@
         drag.moved = true;
         try { drag.el.setPointerCapture(e.pointerId); } catch (_) { /* bỏ qua */ }
       }
-      const h = heights();
+      const h = drag.h;
       const px = Math.min(h.collapsed, Math.max(h.expanded, drag.h0 + dy));
-      // Gần đáy thì ẩn nội dung tab để nút Tối ưu không bị đẩy ra khỏi màn hình
-      layout.classList.toggle('sheet-collapsed', px > h.collapsed - 40);
+      // Gần đáy thì đổi sang khung mỏng để nút Tối ưu không bị đẩy ra khỏi màn hình
+      const thin = px > h.fullMin - 20;
+      if (thin && !layout.classList.contains('sheet-collapsed')) updatePeek();
+      layout.classList.toggle('sheet-collapsed', thin);
       apply(px, false);
       drag.t.push([e.timeStamp, e.clientY]);
       if (drag.t.length > 5) drag.t.shift();
@@ -410,7 +433,7 @@
       d.el.dataset.dragged = '1'; // bỏ cú click trình duyệt gửi ngay sau khi thả tay
       setTimeout(() => { d.el.dataset.dragged = ''; }, 0);
       const cur = mapWrap.offsetHeight;
-      const h = heights();
+      const h = d.h;
       const a = d.t[0];
       const b = d.t[d.t.length - 1];
       const v = a && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0; // px/ms, dương = kéo xuống
@@ -424,11 +447,12 @@
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-    for (const el of [handle, tabs]) {
+    for (const el of [handle, tabs, peek]) {
       el.addEventListener('pointerdown', down);
       el.addEventListener('click', (e) => { if (el.dataset.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
     }
     handle.addEventListener('click', () => set(api.state === 'collapsed' ? 'mid' : 'collapsed'));
+    peek.addEventListener('click', () => set('mid'));
     // Danh sách kết quả tìm địa chỉ cần chỗ hiện: đang mở rộng thì hạ khung xuống nấc vừa
     $('#searchInput').addEventListener('focus', () => { if (api.state === 'expanded') set('mid'); });
     // Xoay máy / đổi cỡ cửa sổ: tính lại theo nấc đang chọn
@@ -476,6 +500,7 @@
       ? `<span>Tổng: <b>${state.orders.length}</b> đơn</span><span><b>${fmt(w, 0)}</b> kg</span><span><b>${fmt(v, 2)}</b> m³</span>`
       : '';
     $('#cntOrders').textContent = state.orders.length;
+    updatePeek();
   }
 
   function renderOrders() {
@@ -632,6 +657,7 @@
   const activeCount = () => state.vehicles.filter(isActive).reduce((s, v) => s + (Number(v.count) || 0), 0);
   function renderVehicles() {
     $('#cntVehicles').textContent = activeCount();
+    updatePeek();
     const ul = $('#vehicleList');
     if (!state.vehicles.length) { ul.innerHTML = '<li class="hint">Chưa có loại xe nào.</li>'; return; }
     ul.innerHTML = state.vehicles
@@ -660,7 +686,7 @@
     if (!v) return;
     v[f] = f === 'name' ? e.target.value : e.target.value === '' ? '' : Number(e.target.value);
     save();
-    if (f === 'count') $('#cntVehicles').textContent = activeCount();
+    if (f === 'count') { $('#cntVehicles').textContent = activeCount(); updatePeek(); }
     invalidateResult();
   });
   $('#vehicleList').addEventListener('change', (e) => {
@@ -834,6 +860,7 @@
   $('#textDialog').addEventListener('click', (e) => { if (e.target.id === 'textDialog') e.target.hidden = true; });
 
   function renderResult() {
+    updatePeek();
     const el = $('#resultBody');
     const r = state.result;
     if (!r) { el.innerHTML = '<p class="hint">Bấm <b>Tối ưu</b> để chia đơn và xếp lộ trình.</p>'; return; }

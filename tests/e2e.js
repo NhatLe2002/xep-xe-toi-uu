@@ -325,8 +325,11 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   ok((await mapH()) < sheetH0 - 100, 'kéo khung lên → mở rộng', await mapH());
   await q.click('#sheetHandle'); await q.waitForTimeout(400);
   ok((await mapH()) > sheetH0 + 150, 'chạm thanh nắm → thu gọn', await mapH());
-  await q.click('.tab[data-tab="orders"]'); await q.waitForTimeout(400);
-  ok(Math.abs((await mapH()) - sheetH0) < 4, 'chạm tab → mở lại nấc vừa', await mapH());
+  const peekH = await q.$eval('.panel', (e) => e.getBoundingClientRect().height);
+  ok(peekH <= 80 && (await q.$eval('.tabs', (e) => !e.offsetParent)), 'thu gọn → chỉ còn một dải mỏng (tóm tắt + nút Tối ưu)', peekH);
+  ok((await txt(q, '#sheetPeek')).startsWith('16 đơn'), 'dải thu gọn hiện số đơn', await txt(q, '#sheetPeek'));
+  await q.click('#sheetPeek'); await q.waitForTimeout(400);
+  ok(Math.abs((await mapH()) - sheetH0) < 4, 'chạm dòng tóm tắt → mở lại nấc vừa', await mapH());
   const fs16 = await q.$eval('#orderList input[data-f="weight"]', (e) => parseFloat(getComputedStyle(e).fontSize));
   ok(fs16 >= 16, 'ô nhập ≥16px để iPhone không tự phóng to', fs16);
   await q.click('.tab[data-tab="result"]');

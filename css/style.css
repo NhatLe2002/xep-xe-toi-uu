@@ -82,11 +82,11 @@ button, input { font: inherit; color: inherit; }
 .sheet-handle { display: none; }
 @media (max-width: 820px) {
   /* --map-h do js/app.js đặt khi vuốt khung dưới (bottom sheet) */
-  .layout { grid-template-columns: 1fr; grid-template-rows: var(--map-h, 42vh) minmax(0, 1fr); }
+  /* minmax(0, 1fr): nội dung dài (dòng kho, ô nhập) không được kéo rộng trang quá màn hình */
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--map-h, 42vh) minmax(0, 1fr); }
   .layout.sheet-anim { transition: grid-template-rows 0.22s ease-out; }
   .map-wrap { isolation: isolate; } /* nút phóng to/thu nhỏ của Leaflet nằm dưới khung khi kéo lên */
   .map-wrap .leaflet-bottom { bottom: 14px; } /* khung bo góc đè 14px lên đáy bản đồ */
-  .map-tools { bottom: 26px; }
   .panel {
     border-left: 0; border-top: 1px solid var(--border);
     border-radius: 14px 14px 0 0; margin-top: -14px; position: relative; z-index: 600;
@@ -100,8 +100,24 @@ button, input { font: inherit; color: inherit; }
   .sheet-handle:active i, .sheet-handle:focus-visible i { background: var(--muted); }
   .tabs { touch-action: pan-x; }
   .tab { padding-top: 6px; }
-  .layout.sheet-collapsed .tab-body { display: none; }
+  .panel-footer { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .panel-footer .btn.big { padding: 11px; }
+  /* Thu gọn: chỉ còn thanh nắm + một dòng "3 đơn · 6 xe" và nút Tối ưu nhỏ */
+  .layout.sheet-collapsed .tab-body, .layout.sheet-collapsed .tabs { display: none; }
+  .layout.sheet-collapsed .sheet-handle { height: 14px; }
+  .layout.sheet-collapsed .panel-footer {
+    display: flex; align-items: center; gap: 10px; border-top: 0;
+    padding: 0 12px calc(8px + env(safe-area-inset-bottom));
+  }
+  .layout.sheet-collapsed .sheet-peek { display: block; }
+  .layout.sheet-collapsed #btnSolve { width: auto; flex-shrink: 0; padding: 8px 18px; font-size: 15px; }
 }
+.sheet-peek {
+  display: none; flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 8px 2px;
+  cursor: pointer; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  touch-action: none;
+}
+.sheet-peek b { color: var(--text); font-weight: 650; }
 
 /* ---------- Map overlays ---------- */
 .map-tools { position: absolute; left: 12px; bottom: 12px; z-index: 500; }
@@ -333,8 +349,25 @@ button, input { font: inherit; color: inherit; }
   .base-ctl .short { display: inline; }
 }
 @media (max-width: 820px) {
-  /* Khung dưới đè lên mép bản đồ 10px và dòng ghi nguồn ở góc dưới: nâng thanh chế độ lên cho khỏi bị che */
-  .map-tools { bottom: 34px; }
+  /* Thanh chế độ lên góc trên bên trái, cùng hàng với nút chọn nền: đáy bản đồ để trống cho khung dưới */
+  .map-tools { top: 70px; bottom: auto; left: 56px; }
+  .seg { padding: 2px; }
+  .seg-btn { padding: 5px 10px; font-size: 13px; }
   .leaflet-control-attribution { font-size: 9.5px !important; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .leaflet-bottom { margin-bottom: 10px; }
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  /* Màn cảm ứng phóng to bằng hai ngón: bỏ nút +/− cho ô tìm và thanh chế độ sát mép trái */
+  .leaflet-control-zoom { display: none; }
+  .search { left: 12px; }
+  .map-tools { left: 12px; }
+}
+.seg-btn .short { display: none; }
+@media (max-width: 400px) {
+  .seg-btn .full { display: none; }
+  .seg-btn .short { display: inline; }
+}
+@media (max-width: 380px) {
+  /* Màn rất hẹp: thanh chế độ xuống dưới nút chọn nền cho khỏi chồng nhau */
+  .map-tools { top: 110px; }
 }

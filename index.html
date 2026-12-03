@@ -40,7 +40,7 @@
       <div class="map-tools">
         <div class="seg" role="group" aria-label="Chế độ chạm bản đồ">
           <button class="seg-btn active" data-mode="order">+ Đơn</button>
-          <button class="seg-btn" data-mode="depot">Đặt kho</button>
+          <button class="seg-btn" data-mode="depot"><span class="full">Đặt kho</span><span class="short">Kho</span></button>
           <button class="seg-btn" data-mode="none">Xem</button>
         </div>
       </div>
@@ -102,6 +102,8 @@
       </div>
 
       <div class="panel-footer">
+        <!-- Điện thoại, khung thu gọn: dòng tóm tắt + nút Tối ưu nhỏ thay cho dải tab -->
+        <button class="sheet-peek" id="sheetPeek" type="button" aria-label="Mở danh sách"></button>
         <button class="btn primary big" id="btnSolve">Tối ưu</button>
       </div>
     </section>
