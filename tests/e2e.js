@@ -258,6 +258,27 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   const mapBox = await (await q.$('#map')).boundingBox();
   const panelBox = await (await q.$('.panel')).boundingBox();
   ok(mapBox.y < panelBox.y && mapBox.height > 150, 'bản đồ ở trên, danh sách ở dưới', { mapBox, panelBox });
+  // Khung dưới (bottom sheet): kéo xuống thu gọn, kéo lên mở rộng, chạm thanh nắm / tab để mở lại
+  const mapH = () => q.$eval('.map-wrap', (e) => e.offsetHeight);
+  const sheetDrag = async (dy) => {
+    const hb = await (await q.$('#sheetHandle')).boundingBox();
+    const x = hb.x + hb.width / 2, y = hb.y + hb.height / 2;
+    await q.mouse.move(x, y); await q.mouse.down();
+    for (let i = 1; i <= 8; i++) { await q.mouse.move(x, y + (dy * i) / 8); await q.waitForTimeout(40); }
+    await q.mouse.up(); await q.waitForTimeout(400);
+  };
+  const sheetH0 = await mapH();
+  await sheetDrag(250);
+  const solveBox = await (await q.$('#btnSolve')).boundingBox();
+  const vh = await q.evaluate(() => innerHeight);
+  ok((await mapH()) > sheetH0 + 150 && solveBox.y + solveBox.height <= vh, 'kéo khung xuống → bản đồ rộng, vẫn thấy nút Tối ưu', { sheetH0, h: await mapH(), solveBox, vh });
+  ok(await q.$eval('#orderList', (e) => !e.offsetParent), 'thu gọn → ẩn danh sách');
+  await sheetDrag(-500);
+  ok((await mapH()) < sheetH0 - 100, 'kéo khung lên → mở rộng', await mapH());
+  await q.click('#sheetHandle'); await q.waitForTimeout(400);
+  ok((await mapH()) > sheetH0 + 150, 'chạm thanh nắm → thu gọn', await mapH());
+  await q.click('.tab[data-tab="orders"]'); await q.waitForTimeout(400);
+  ok(Math.abs((await mapH()) - sheetH0) < 4, 'chạm tab → mở lại nấc vừa', await mapH());
   const fs16 = await q.$eval('#orderList input[data-f="weight"]', (e) => parseFloat(getComputedStyle(e).fontSize));
   ok(fs16 >= 16, 'ô nhập ≥16px để iPhone không tự phóng to', fs16);
   await q.click('.tab[data-tab="result"]');
