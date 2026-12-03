@@ -347,12 +347,105 @@
   }
   $$('.seg-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
+  // ---------------- Khung dưới vuốt lên/xuống (điện thoại) ----------------
+  // Kéo thanh nắm hoặc dải tab: lên = mở rộng, xuống = thu gọn (còn tab + nút Tối ưu) để xem bản đồ.
+  // Chạm thanh nắm: thu gọn ↔ vừa. Chỉ đổi chiều cao hàng bản đồ (--map-h), ResizeObserver lo phần Leaflet.
+  const sheet = (() => {
+    const layout = $('.layout');
+    const handle = $('#sheetHandle');
+    const tabs = $('.tabs');
+    const mapWrap = $('.map-wrap');
+    const mq = window.matchMedia('(max-width: 820px)');
+    const ORDER = ['expanded', 'mid', 'collapsed']; // bản đồ thấp → cao
+    const LIFT = 14; // .panel có margin-top: -14px (bo góc đè lên bản đồ)
+    const api = { state: 'mid', set };
+    function heights() {
+      const H = layout.clientHeight;
+      const minPanel = handle.offsetHeight + tabs.offsetHeight + $('.panel-footer').offsetHeight - LIFT;
+      const mid = Math.round(H * 0.42);
+      return { expanded: Math.min(mid, Math.max(72, Math.round(H * 0.12))), mid, collapsed: Math.max(mid, H - minPanel) };
+    }
+    function apply(px, anim) {
+      layout.classList.toggle('sheet-anim', !!anim);
+      layout.style.setProperty('--map-h', px + 'px');
+    }
+    function set(st, anim = true) {
+      api.state = st;
+      layout.classList.toggle('sheet-collapsed', st === 'collapsed');
+      handle.setAttribute('aria-expanded', String(st !== 'collapsed'));
+      if (mq.matches) apply(heights()[st], anim);
+      else layout.style.setProperty('--map-h', '');
+    }
+    let drag = null;
+    function down(e) {
+      if (!mq.matches || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      drag = { id: e.pointerId, el: e.currentTarget, x0: e.clientX, y0: e.clientY, h0: mapWrap.offsetHeight, moved: false, t: [] };
+    }
+    function move(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0;
+      const dy = e.clientY - drag.y0;
+      if (!drag.moved) {
+        // Trên dải tab, vuốt ngang là cuộn tab: chỉ bắt khi vuốt dọc rõ ràng
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) && drag.el !== handle) { drag = null; return; }
+        if (Math.abs(dy) < 8) return;
+        drag.moved = true;
+        try { drag.el.setPointerCapture(e.pointerId); } catch (_) { /* bỏ qua */ }
+      }
+      const h = heights();
+      const px = Math.min(h.collapsed, Math.max(h.expanded, drag.h0 + dy));
+      // Gần đáy thì ẩn nội dung tab để nút Tối ưu không bị đẩy ra khỏi màn hình
+      layout.classList.toggle('sheet-collapsed', px > h.collapsed - 40);
+      apply(px, false);
+      drag.t.push([e.timeStamp, e.clientY]);
+      if (drag.t.length > 5) drag.t.shift();
+      e.preventDefault();
+    }
+    function up(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      if (!d.moved) return;
+      d.el.dataset.dragged = '1'; // bỏ cú click trình duyệt gửi ngay sau khi thả tay
+      setTimeout(() => { d.el.dataset.dragged = ''; }, 0);
+      const cur = mapWrap.offsetHeight;
+      const h = heights();
+      const a = d.t[0];
+      const b = d.t[d.t.length - 1];
+      const v = a && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0; // px/ms, dương = kéo xuống
+      let st;
+      if (v > 0.4) st = ORDER.find((k) => h[k] > cur + 1) || 'collapsed'; // vuốt nhanh xuống → nấc kế tiếp
+      else if (v < -0.4) st = [...ORDER].reverse().find((k) => h[k] < cur - 1) || 'expanded';
+      else st = ORDER.reduce((best, k) => (Math.abs(h[k] - cur) < Math.abs(h[best] - cur) ? k : best), 'mid');
+      set(st);
+    }
+    // Theo dõi cả cửa sổ: chuột (cửa sổ máy tính thu hẹp) ra khỏi thanh nắm vẫn kéo tiếp được
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    for (const el of [handle, tabs]) {
+      el.addEventListener('pointerdown', down);
+      el.addEventListener('click', (e) => { if (el.dataset.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+    }
+    handle.addEventListener('click', () => set(api.state === 'collapsed' ? 'mid' : 'collapsed'));
+    // Danh sách kết quả tìm địa chỉ cần chỗ hiện: đang mở rộng thì hạ khung xuống nấc vừa
+    $('#searchInput').addEventListener('focus', () => { if (api.state === 'expanded') set('mid'); });
+    // Xoay máy / đổi cỡ cửa sổ: tính lại theo nấc đang chọn
+    window.addEventListener('resize', () => { if (!drag) set(api.state, false); });
+    set('mid', false);
+    return api;
+  })();
+
   // ---------------- Tabs ----------------
-  function switchTab(name) {
+  function switchTab(name, open) {
+    const changed = $('#tab-' + name).hidden;
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $$('.tab-body').forEach((b) => (b.hidden = b.id !== 'tab-' + name));
+    // Khung dưới đang thu gọn: mở ra khi sang tab khác (vd. xong Tối ưu → Kết quả) hoặc khi chạm tab.
+    // Thêm đơn trên bản đồ vẫn ở tab Đơn hàng nên khung giữ nguyên thu gọn.
+    if (sheet.state === 'collapsed' && (changed || open)) sheet.set('mid');
   }
-  $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab, true)));
 
   // ---------------- Orders tab ----------------
   function renderDepot() {
