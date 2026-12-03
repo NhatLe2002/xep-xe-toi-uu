@@ -1,5 +1,5 @@
 /* Service worker: cho phép mở app khi không có mạng (bản đồ nền cần mạng). */
-const CACHE = 'xepxe-v4';
+const CACHE = 'xepxe-v5';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/optimizer.js', 'js/sync.js', 'js/worker.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   // Ô bản đồ: lưu tạm những ô đã xem để dùng lại khi mất mạng
-  if (url.hostname.endsWith('tile.openstreetmap.org')) {
+  if (url.hostname.endsWith('tile.openstreetmap.org') || url.hostname.endsWith('basemaps.cartocdn.com')) {
     e.respondWith(
       caches.open('xepxe-tiles').then(async (c) => {
         const hit = await c.match(e.request);
