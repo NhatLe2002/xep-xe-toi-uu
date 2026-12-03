@@ -323,4 +323,16 @@ button, input { font: inherit; color: inherit; }
 }
 .base-ctl button:last-child { border-right: 0; }
 .base-ctl button.active { background: var(--accent); color: var(--accent-ink); }
-@media (max-width: 820px) { .leaflet-bottom.leaflet-right .base-ctl { margin-bottom: 4px; } .base-ctl button { padding: 6px 7px; font-size: 12px; } }
+.base-ctl .short { display: none; }
+@media (max-width: 820px) {
+  .leaflet-top.leaflet-right .base-ctl { margin-top: 62px; }
+  .base-ctl button { padding: 6px 8px; font-size: 12.5px !important; }
+  .base-ctl .full { display: none; }
+  .base-ctl .short { display: inline; }
+}
+@media (max-width: 820px) {
+  /* Khung dưới đè lên mép bản đồ 10px và dòng ghi nguồn ở góc dưới: nâng thanh chế độ lên cho khỏi bị che */
+  .map-tools { bottom: 34px; }
+  .leaflet-control-attribution { font-size: 9.5px !important; max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leaflet-bottom { margin-bottom: 10px; }
+}

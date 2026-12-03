@@ -198,11 +198,12 @@
 
   // Nút chọn nền bản đồ (góc phải dưới)
   const BaseControl = L.Control.extend({
-    options: { position: 'bottomright' },
+    // Điện thoại: góc trên bên phải, dưới ô tìm địa chỉ (góc dưới đã có nút chế độ + khung kéo)
+    options: { position: window.matchMedia('(max-width: 820px)').matches ? 'topright' : 'bottomright' },
     onAdd() {
       const box = L.DomUtil.create('div', 'leaflet-bar base-ctl');
-      box.innerHTML = [['vector', 'Bản đồ'], ['street', 'Đường phố (Esri)'], ['sat', 'Vệ tinh']]
-        .map(([k, t]) => `<button type="button" data-base="${k}" title="Nền: ${t}">${t}</button>`).join('');
+      box.innerHTML = [['vector', 'Bản đồ', 'Bản đồ'], ['street', 'Đường phố (Esri)', 'Esri'], ['sat', 'Vệ tinh', 'Vệ tinh']]
+        .map(([k, t, short]) => `<button type="button" data-base="${k}" title="Nền: ${t}"><span class="full">${t}</span><span class="short">${short}</span></button>`).join('');
       L.DomEvent.disableClickPropagation(box);
       const mark = () => box.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.base === baseName));
       box.addEventListener('click', (e) => { const b = e.target.closest('[data-base]'); if (b && b.dataset.base !== baseName) { setBase(b.dataset.base); mark(); } });
