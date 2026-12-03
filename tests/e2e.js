@@ -38,7 +38,12 @@ async function newPage(browser, opts = {}, { blockOsm = false } = {}) {
     r.fulfill({ path: path.join(LEAFLET_DIR, r.request().url().endsWith('.js') ? 'leaflet.js' : 'leaflet.css') }));
   await page.route(/tile\.openstreetmap\.org/, (r) => (blockOsm ? r.abort() : r.fulfill({ path: PNG })));
   await page.route(/tile\.openstreetmap\.de|arcgisonline/, (r) => r.fulfill({ path: PNG }));
+  // Photon: máy chủ tìm địa chỉ dự phòng khi Nominatim bị chặn
+  await page.route(/photon\.komoot\.io/, (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ type: 'FeatureCollection', features: [
+    { type: 'Feature', geometry: { type: 'Point', coordinates: [106.698, 10.7725] }, properties: { name: 'Chợ Bến Thành', street: 'Lê Lợi', district: 'Quận 1', city: 'Thành phố Hồ Chí Minh' } },
+  ] }) }));
   await page.route(/nominatim\.openstreetmap\.org/, (r) => {
+    if (blockOsm) return r.abort();
     const q = new URL(r.request().url()).searchParams.get('q') || '';
     const data = q.includes('khongco') ? [] : [
       { display_name: 'Chợ Bến Thành, Phường Bến Thành, Quận 1, TP Hồ Chí Minh', lat: '10.7725', lon: '106.6980' },
@@ -278,6 +283,12 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   await r.goto(STATIC);
   await r.waitForTimeout(1500);
   ok(await r.$eval('#syncStatus', (e) => e.hidden), 'không có máy chủ → ẩn biểu tượng đồng bộ');
+  await r.fill('#searchInput', 'Bến Thành');
+  await r.waitForSelector('#searchResults li[data-i]', { timeout: 5000 }).catch(() => null);
+  ok((await txt(r, '#searchResults')).includes('Chợ Bến Thành, Lê Lợi, Quận 1'), 'Nominatim bị chặn → tìm địa chỉ qua Photon', await txt(r, '#searchResults'));
+  ok((await r.evaluate(() => localStorage.getItem('xepxe.geocoder'))) === 'photon', 'nhớ dùng Photon trên máy này');
+  await r.click('#searchResults li[data-i="0"]');
+  ok((await txt(r, '#depotLine')).includes('Chợ Bến Thành'), 'chọn kết quả Photon → đặt kho');
   await menu(r, 'sample');
   await r.click('#btnSolve');
   await r.waitForSelector('.route', { timeout: 15000 });

@@ -707,17 +707,50 @@
     sList.innerHTML = html;
     sList.hidden = !html;
   }
+  // Tìm địa chỉ: thử Nominatim trước; một số mạng chặn máy chủ của OpenStreetMap (giống ô bản đồ),
+  // khi đó dùng Photon (komoot, cũng dữ liệu OSM, miễn phí, không cần khoá) và nhớ lựa chọn trên máy này.
+  const GEO_KEY = 'xepxe.geocoder';
+  let geocoder = 'nominatim';
+  try { if (localStorage.getItem(GEO_KEY) === 'photon') geocoder = 'photon'; } catch (e) { /* bỏ qua */ }
+  async function geoNominatim(q) {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=vi&countrycodes=vn&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+  async function geoPhoton(q) {
+    const c = map.getCenter();
+    // bbox = Việt Nam; lat/lon ưu tiên kết quả gần khu vực đang xem
+    const url = `https://photon.komoot.io/api/?limit=6&bbox=102.1,8.2,109.6,23.4&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    return (j.features || []).map((f) => {
+      const p = f.properties || {};
+      const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+      const parts = [p.name, street, p.district, p.city || p.county, p.state].filter((x, i, a) => x && a.indexOf(x) === i);
+      return { display_name: parts.join(', ') || q, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    });
+  }
   async function doSearch(q) {
     if (!q) return;
+    let data;
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=vi&countrycodes=vn&q=${encodeURIComponent(q)}`;
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
-      const data = await res.json();
-      if (sInput.value.trim() !== q) return; // người dùng đã gõ tiếp
-      showResults(q, data);
+      data = geocoder === 'photon' ? await geoPhoton(q) : await geoNominatim(q);
     } catch (e) {
-      showResults(q, 'err');
+      try {
+        // Máy chủ đang dùng lỗi: thử máy chủ còn lại
+        const other = geocoder === 'photon' ? 'nominatim' : 'photon';
+        data = other === 'photon' ? await geoPhoton(q) : await geoNominatim(q);
+        geocoder = other;
+        try { localStorage.setItem(GEO_KEY, other); } catch (err) { /* bỏ qua */ }
+      } catch (e2) {
+        if (sInput.value.trim() === q) showResults(q, 'err');
+        return;
+      }
     }
+    if (sInput.value.trim() !== q) return; // người dùng đã gõ tiếp
+    showResults(q, data);
   }
   sList.addEventListener('click', (e) => {
     const lp = e.target.closest('li[data-p]');

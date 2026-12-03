@@ -1,5 +1,5 @@
 /* Service worker: cho phép mở app khi không có mạng (bản đồ nền cần mạng). */
-const CACHE = 'xepxe-v7';
+const CACHE = 'xepxe-v8';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/optimizer.js', 'js/sync.js', 'js/worker.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e) => {
   // (mở cache, tìm, rồi mới tải) nhưng ô ảnh khác tên miền là phản hồi "opaque" nên không bao giờ được lưu,
   // chỉ làm chậm mỗi lần zoom.
   if (url.hostname.endsWith('tile.openstreetmap.org') || url.hostname === 'tile.openstreetmap.de' || url.hostname === 'server.arcgisonline.com') return;
-  if (url.hostname.includes('nominatim')) return; // tìm địa chỉ luôn cần mạng
+  if (url.hostname.includes('nominatim') || url.hostname === 'photon.komoot.io') return; // tìm địa chỉ luôn cần mạng
   if (url.origin === location.origin && url.pathname.includes('/api/')) return; // dữ liệu máy chủ: không bao giờ lấy từ cache
   if (url.pathname.startsWith('/cdn-cgi/')) return; // trang đăng nhập Cloudflare Access
   // App shell: mạng trước (để luôn có bản mới), mất mạng thì lấy cache
