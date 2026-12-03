@@ -528,15 +528,22 @@
     ['count', 'Số xe'],
     ['maxKm', 'Km tối đa/chuyến'],
   ];
+  // Xe đang hoạt động: active !== false (dữ liệu cũ không có trường này coi như đang hoạt động)
+  const isActive = (v) => v.active !== false;
+  const activeCount = () => state.vehicles.filter(isActive).reduce((s, v) => s + (Number(v.count) || 0), 0);
   function renderVehicles() {
-    $('#cntVehicles').textContent = state.vehicles.reduce((s, v) => s + (Number(v.count) || 0), 0);
+    $('#cntVehicles').textContent = activeCount();
     const ul = $('#vehicleList');
     if (!state.vehicles.length) { ul.innerHTML = '<li class="hint">Chưa có loại xe nào.</li>'; return; }
     ul.innerHTML = state.vehicles
       .map(
-        (v) => `<li class="item" data-id="${v.id}">
+        (v) => `<li class="item${isActive(v) ? '' : ' off'}" data-id="${v.id}">
         <div class="item-head">
           <input class="name" data-f="name" value="${esc(v.name)}" aria-label="Tên loại xe" />
+          <label class="switch" title="${isActive(v) ? 'Đang hoạt động: dùng khi tối ưu' : 'Đã tắt: không dùng khi tối ưu'}">
+            <input type="checkbox" data-act="active" ${isActive(v) ? 'checked' : ''} aria-label="Xe hoạt động" />
+            <span>${isActive(v) ? 'Hoạt động' : 'Tắt'}</span>
+          </label>
           <button class="icon-btn" data-act="del" title="Xoá">✕</button>
         </div>
         <div class="grid-fields">
@@ -554,8 +561,17 @@
     if (!v) return;
     v[f] = f === 'name' ? e.target.value : e.target.value === '' ? '' : Number(e.target.value);
     save();
-    if (f === 'count') $('#cntVehicles').textContent = state.vehicles.reduce((s, x) => s + (Number(x.count) || 0), 0);
+    if (f === 'count') $('#cntVehicles').textContent = activeCount();
     invalidateResult();
+  });
+  $('#vehicleList').addEventListener('change', (e) => {
+    if (e.target.dataset.act !== 'active') return;
+    const li = e.target.closest('.item');
+    const v = li && state.vehicles.find((x) => x.id === li.dataset.id);
+    if (!v) return;
+    v.active = e.target.checked;
+    save(); renderVehicles(); invalidateResult();
+    toast(v.active ? `Đã bật: ${v.name}` : `Đã tắt: ${v.name} (không dùng khi tối ưu)`);
   });
   $('#vehicleList').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act="del"]');
@@ -565,7 +581,7 @@
     save(); renderVehicles(); invalidateResult();
   });
   $('#btnAddVehicle').addEventListener('click', () => {
-    state.vehicles.push({ id: uid(), name: 'Loại xe mới', capacityKg: 1000, capacityM3: 6, fixedCost: 300000, costPerKm: 6000, count: 1, maxKm: '' });
+    state.vehicles.push({ id: uid(), name: 'Loại xe mới', capacityKg: 1000, capacityM3: 6, fixedCost: 300000, costPerKm: 6000, count: 1, maxKm: '', active: true });
     save(); renderVehicles(); invalidateResult();
   });
 
@@ -603,12 +619,13 @@
     if (!state.depot) { toast('Hãy đặt vị trí kho trước'); setMode('depot'); switchTab('orders'); return; }
     if (!state.orders.length) { toast('Hãy thêm ít nhất 1 đơn hàng'); switchTab('orders'); return; }
     if (!state.vehicles.length) { toast('Hãy khai báo ít nhất 1 loại xe'); switchTab('vehicles'); return; }
+    if (!state.vehicles.some(isActive)) { toast('Tất cả xe đang tắt. Hãy bật ít nhất 1 loại xe'); switchTab('vehicles'); return; }
     btn.disabled = true;
     btn.textContent = `Đang tính… (${state.settings.timeLimitSec}s)`;
     const input = {
       depot: state.depot,
       orders: state.orders.map((o) => ({ id: o.id, name: o.name, lat: o.lat, lng: o.lng, weight: o.weight, volume: o.volume })),
-      vehicles: state.vehicles,
+      vehicles: state.vehicles.filter(isActive),
       options: {
         roadFactor: state.settings.roadFactor,
         returnToDepot: state.settings.returnToDepot,
