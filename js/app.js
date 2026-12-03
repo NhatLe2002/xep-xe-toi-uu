@@ -890,7 +890,7 @@
     if (li) selectRoute(Number(li.dataset.ri));
   });
 
-  // ---------------- Address search (OpenStreetMap Nominatim) ----------------
+  // ---------------- Tìm địa chỉ (Goong qua /api/geo; dự phòng Photon/Nominatim) ----------------
   let searchTimer;
   const sInput = $('#searchInput');
   const sList = $('#searchResults');
@@ -907,7 +907,7 @@
     const places = mode === 'depot' ? [] : matchPlaces(q);
     let html = places.map((p) => `<li tabindex="0" data-p="${p.id}">★ ${esc(p.name)} <small>(danh bạ)</small></li>`).join('');
     if (Array.isArray(data)) {
-      html += data.map((d, i) => `<li tabindex="0" data-i="${i}">${esc(d.display_name)}</li>`).join('');
+      html += data.map((d, i) => `<li tabindex="0" data-i="${i}">${d.name && d.display_name.startsWith(d.name) ? `<b>${esc(d.name)}</b>${esc(d.display_name.slice(d.name.length))}` : esc(d.display_name)}</li>`).join('');
       if (!data.length && !places.length) html = '<li>Không tìm thấy</li>';
       sList._data = data;
     } else if (data === 'err') {
@@ -941,9 +941,42 @@
       return { display_name: parts.join(', ') || q, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
     }).filter((d, i, a) => a.findIndex((x) => x.display_name === d.display_name) === i); // bỏ kết quả trùng
   }
+  // Goong (goong.io): dữ liệu Việt Nam đầy đủ số nhà. Gọi qua máy chủ của app (/api/geo) để giấu khoá.
+  // Không có máy chủ / chưa đặt khoá / chưa đăng nhập -> tắt Goong trong phiên này; Goong lỗi hoặc hết lượt
+  // -> dùng Photon/Nominatim cho lần tìm đó.
+  let goongOn = true;
+  const goongCache = new Map(); // gói miễn phí ~1000 lượt/ngày: không hỏi lại câu đã tìm
+  async function geoGoong(q) {
+    if (!goongOn) return null;
+    const ck = q.toLowerCase();
+    if (goongCache.has(ck)) return goongCache.get(ck);
+    const c = map.getCenter();
+    let res;
+    try {
+      res = await fetch(`api/geo?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(4)}&lng=${c.lng.toFixed(4)}`, { headers: { Accept: 'application/json' } });
+    } catch (e) { return null; }
+    const isJson = (res.headers.get('content-type') || '').includes('application/json');
+    if (!isJson || [401, 403, 404, 501, 503].includes(res.status)) { goongOn = false; return null; }
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (!Array.isArray(j.results)) return null;
+    const out = j.results.map((r) => ({ id: r.id, name: r.name, display_name: r.address || r.name || q }));
+    if (goongCache.size > 200) goongCache.clear();
+    goongCache.set(ck, out);
+    return out;
+  }
+  async function goongPlace(id) {
+    const res = await fetch(`api/geo?id=${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
   async function doSearch(q) {
     if (!q) return;
-    let data;
+    let data = await geoGoong(q);
+    if (data && data.length) {
+      if (sInput.value.trim() === q) showResults(q, data);
+      return;
+    }
     try {
       data = geocoder === 'photon' ? await geoPhoton(q) : await geoNominatim(q);
     } catch (e) {
@@ -978,6 +1011,19 @@
     const li = e.target.closest('li[data-i]');
     if (!li) return;
     const d = sList._data[Number(li.dataset.i)];
+    if (d.id && d.lat == null) {
+      // Kết quả Goong chưa có toạ độ: hỏi thêm chi tiết địa điểm rồi mới đặt điểm
+      if (li.classList.contains('loading')) return;
+      li.classList.add('loading');
+      goongPlace(d.id).then((p) => {
+        d.lat = p.lat; d.lon = p.lng;
+        if (!sList.hidden && sList._data && sList._data.includes(d)) pickResult(d);
+      }).catch(() => { li.classList.remove('loading'); toast('Không lấy được vị trí địa chỉ này, thử lại'); });
+      return;
+    }
+    pickResult(d);
+  });
+  function pickResult(d) {
     const lat = Number(d.lat), lng = Number(d.lon);
     const short = d.display_name.split(',').slice(0, 2).join(',').trim();
     sList.hidden = true;
@@ -985,7 +1031,7 @@
     map.setView([lat, lng], 16);
     if (mode === 'depot') setDepot(lat, lng, short);
     else addOrder(lat, lng, short);
-  });
+  }
   document.addEventListener('click', (e) => { if (!e.target.closest('.search')) sList.hidden = true; });
 
   // ---------------- Lịch sử các lần xếp xe ----------------

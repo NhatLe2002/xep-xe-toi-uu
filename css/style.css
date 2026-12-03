@@ -125,6 +125,8 @@ button, input { font: inherit; color: inherit; }
 .search-results[hidden] { display: none; }
 .search-results li { padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
 .search-results li:hover, .search-results li:focus { background: var(--surface-2); outline: none; }
+.search-results li.loading { opacity: .6; cursor: progress; }
+.search-results li b { font-weight: 600; }
 
 /* ---------- Tabs ---------- */
 .tabs { display: flex; border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }

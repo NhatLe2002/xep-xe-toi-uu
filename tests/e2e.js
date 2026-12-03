@@ -123,6 +123,38 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   ok((await txt(p, '#depotLine')).includes('Nhà thờ Đức Bà'), 'chế độ Đặt kho + tìm địa chỉ → đổi kho');
   ok((await txt(p, '#cntOrders')) === '3', 'đổi kho không thêm đơn');
 
+  section('2b. Tìm số nhà qua Goong (/api/geo)');
+  {
+    const G = await newPage(browser, { viewport: { width: 1280, height: 800 } });
+    const g = G.page;
+    const calls = [];
+    await g.route(/\/api\/geo\?/, (r) => {
+      const sp = new URL(r.request().url()).searchParams;
+      calls.push(sp.get('q') ? 'q' : 'id');
+      if (sp.get('q') && sp.get('q').includes('loi')) return r.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Goong HTTP 429"}' });
+      if (sp.get('q')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ results: [
+        { id: 'g1', name: '114 Đường Vũ Tùng', address: '114 Đường Vũ Tùng, Gia Định, Hồ Chí Minh' },
+      ] }) });
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: '114 Đường Vũ Tùng', address: '114 Đường Vũ Tùng, Gia Định, Hồ Chí Minh', lat: 10.8049, lng: 106.6990 }) });
+    });
+    await g.goto(BASE);
+    await g.waitForTimeout(800);
+    const n0 = Number(await txt(g, '#cntOrders'));
+    await g.fill('#searchInput', '114 đường vũ tùng');
+    await g.waitForSelector('#searchResults li[data-i]');
+    ok((await txt(g, '#searchResults')).includes('114 Đường Vũ Tùng, Gia Định'), 'Goong trả về đúng số nhà', await txt(g, '#searchResults'));
+    await g.click('#searchResults li[data-i="0"]');
+    await g.waitForFunction((n) => Number(document.querySelector('#cntOrders').textContent) === n + 1, n0, { timeout: 5000 }).catch(() => null);
+    ok(Number(await txt(g, '#cntOrders')) === n0 + 1, 'chọn kết quả Goong → hỏi toạ độ rồi thêm đơn');
+    ok(calls.join(',') === 'q,id', 'gọi 1 lần gợi ý + 1 lần chi tiết', calls);
+    ok((await g.$eval('#orderList .item:last-child input.name', (e) => e.value)).startsWith('114 Đường Vũ Tùng'), 'tên đơn có số nhà');
+    await g.fill('#searchInput', 'Bến Thành loi');
+    await g.waitForSelector('#searchResults li[data-i]');
+    ok((await txt(g, '#searchResults')).includes('Chợ Bến Thành'), 'Goong lỗi/hết lượt → dùng máy chủ dự phòng', await txt(g, '#searchResults'));
+    ok(!g.errors.length, 'không có lỗi JavaScript', g.errors);
+    await G.ctx.close();
+  }
+
   section('3. Xe');
   await p.click('.tab[data-tab="vehicles"]');
   const v0 = await count(p, '#vehicleList .item');
