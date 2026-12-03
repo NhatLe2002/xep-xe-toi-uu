@@ -155,6 +155,30 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   await p.click('.tab[data-tab="orders"]');
   await p.fill('#orderList .item:nth-child(1) [data-f="weight"]', '420');
 
+  section('6b. Bật/tắt xe');
+  await p.click('.tab[data-tab="vehicles"]');
+  await p.fill('#vehicleList .item:nth-child(1) [data-f="count"]', '10');
+  await p.uncheck('#vehicleList .item:nth-child(2) [data-act="active"]');
+  ok(await p.$eval('#vehicleList .item:nth-child(2)', (e) => e.classList.contains('off')), 'tắt xe → mục xe mờ đi, ghi "Tắt"');
+  ok((await txt(p, '#cntVehicles')) === '10', 'số xe trên tab chỉ đếm xe đang hoạt động', await txt(p, '#cntVehicles'));
+  await p.click('#btnSolve');
+  await p.waitForSelector('.route', { timeout: 15000 });
+  const names = await p.$$eval('.route', (l) => l.map((e) => e.textContent));
+  ok(names.length > 0 && names.every((t) => t.includes('1.5 tấn') && !t.includes('3.5 tấn')), 'tối ưu không dùng xe đã tắt', names.map((t) => t.slice(0, 40)));
+  await p.click('.tab[data-tab="vehicles"]');
+  await p.uncheck('#vehicleList .item:nth-child(1) [data-act="active"]');
+  await p.click('#btnSolve');
+  await p.waitForTimeout(300);
+  ok((await txt(p, '#toast')).includes('Tất cả xe đang tắt'), 'tắt hết xe → nhắc bật ít nhất 1 xe');
+  await p.reload();
+  ok(await waitSync(p), 'tải lại');
+  await p.click('.tab[data-tab="vehicles"]');
+  ok((await p.$$eval('#vehicleList [data-act="active"]', (l) => l.map((i) => i.checked))).join() === 'false,false', 'trạng thái bật/tắt được lưu');
+  await p.check('#vehicleList .item:nth-child(1) [data-act="active"]');
+  await p.check('#vehicleList .item:nth-child(2) [data-act="active"]');
+  await p.fill('#vehicleList .item:nth-child(1) [data-f="count"]', '3');
+  ok((await txt(p, '#cntVehicles')) === '5', 'bật lại → đếm lại đủ xe');
+
   section('7. Danh bạ điểm giao');
   await p.click('.tab[data-tab="orders"]');
   await p.click('#orderList .item:nth-child(1) [data-act="place"]');
