@@ -11,6 +11,7 @@ Web app tĩnh (HTML/CSS/JS thuần, không build, không framework) để chia �
 - `functions/api/*` — Cloudflare Pages Functions + D1 (binding `DB`); `server/auth.js` kiểm JWT Cloudflare Access (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`), `DEV_USER` chỉ dùng khi chạy thử. Hướng dẫn triển khai: `DEPLOY.md`.
 - `sw.js`, `manifest.webmanifest`, `icons/` — PWA. Khi đổi file trong app shell, tăng `CACHE` trong `sw.js`.
 - `tests/optimizer.test.js` — chạy `node tests/optimizer.test.js`.
+- `tests/e2e.js` — kiểm thử giao diện bằng Playwright (máy tính + iPhone, đồng bộ 2 thiết bị, bản tĩnh, service worker). Cần wrangler (:8788) và máy chủ tĩnh (:5173); xem đầu file.
 
 ## Quy ước
 - Tiền tệ VND, khối lượng kg, thể tích m³, quãng đường km.
