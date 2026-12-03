@@ -151,31 +151,30 @@
   function useVector(token) {
     if (!hasWebGL()) return useTiles(tileIdx, token);
     const fallback = () => { if (token === baseToken) useTiles(tileIdx, token); };
-    loadVectorLibs().then(() => {
+    // Tải kiểu bản đồ trước rồi sửa nhãn: dùng tên gốc tiếng Việt (name) thay cho tên Latin/tiếng Anh
+    // ("Lê Lợi" thay vì "Le Loi Boulevard"); chỉ đổi các nhãn tên, giữ số hiệu đường.
+    // Ưu tiên tên tiếng Việt (name:vi); không có thì tên gốc nếu là chữ Latin, còn chữ Lào/Thái/Trung… thì tên Latin
+    const VI_LABEL = ['coalesce', ['get', 'name:vi'], ['case', ['has', 'name:nonlatin'], ['get', 'name:latin'], ['coalesce', ['get', 'name'], ['get', 'name:latin']]]];
+    const styleP = fetch(VECTOR_STYLE).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((st) => {
+      for (const l of st.layers || []) {
+        const tf = l.layout && l.layout['text-field'];
+        if (l.type === 'symbol' && tf && JSON.stringify(tf).includes('name')) l.layout['text-field'] = VI_LABEL;
+      }
+      return st;
+    });
+    Promise.all([loadVectorLibs(), styleP]).then(([, style]) => {
       if (token !== baseToken) return;
       if (!window.maplibregl || !L.maplibreGL) return fallback();
       clearBase();
       const layer = L.maplibreGL({
-        style: VECTOR_STYLE,
+        style,
         attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; OpenStreetMap',
       }).addTo(map);
       baseLayer = layer;
       const gl = layer.getMaplibreMap();
       let loaded = false;
-      let relabeled = false;
-      // Nhãn tiếng Việt: dùng tên gốc (name) thay cho tên Latin/tiếng Anh (chỉ các nhãn tên, giữ số hiệu đường)
-      gl.on('styledata', () => {
-        if (relabeled || !gl.isStyleLoaded()) return;
-        relabeled = true;
-        try {
-          for (const l of gl.getStyle().layers || []) {
-            const tf = l.type === 'symbol' && gl.getLayoutProperty(l.id, 'text-field');
-            if (tf && JSON.stringify(tf).includes('name')) gl.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name'], ['get', 'name:latin']]);
-          }
-        } catch (e) { /* bỏ qua */ }
-      });
       gl.once('load', () => { loaded = true; });
-      // Không tải được kiểu bản đồ trong 12 giây (mạng chặn, máy chủ lỗi) → dùng ảnh ô
+      // Không tải được bản đồ trong 12 giây (mạng chặn, máy chủ lỗi) → dùng ảnh ô
       setTimeout(() => { if (!loaded && baseLayer === layer && navigator.onLine) fallback(); }, 12000);
       gl.on('error', () => { if (!loaded && baseLayer === layer && navigator.onLine) fallback(); });
     }, fallback);
