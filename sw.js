@@ -1,5 +1,5 @@
 /* Service worker: cho phép mở app khi không có mạng (bản đồ nền cần mạng). */
-const CACHE = 'xepxe-v8';
+const CACHE = 'xepxe-v9';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/optimizer.js', 'js/sync.js', 'js/worker.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
