@@ -19,5 +19,13 @@ Mở https://nhatle2002.github.io/xep-xe-toi-uu/ trên điện thoại rồi đ�
 - [ ] "Dẫn đường Google Maps" / "Đoạn 1, 2…": mở app Google Maps, có nút **Bắt đầu/Start** (không chỉ Preview), đúng thứ tự điểm.
 - [ ] "Gửi cho tài xế": bảng chia sẻ hiện ra → gửi qua Zalo → link trong tin nhắn bấm được.
 
+## Đăng nhập & đồng bộ (bản Cloudflare)
+- [ ] Mở địa chỉ `pages.dev` → trang đăng nhập Cloudflare → nhập email + mã → vào app, góc trên có ☁ xanh.
+- [ ] Cài app lên màn hình chính từ bản Cloudflare, mở từ icon vẫn vào được (không bị kẹt ở trang đăng nhập).
+- [ ] Sửa trên máy tính → mở app trên điện thoại → thấy thay đổi.
+- [ ] Bật chế độ máy bay → thêm đơn → biểu tượng ⚠ → tắt chế độ máy bay → về ☁ xanh, máy tính thấy đơn mới.
+- [ ] Bấm ☆ ở một đơn → "+ Từ danh bạ" trên thiết bị kia thấy điểm đó.
+- [ ] Bấm Tối ưu → tab Lịch sử có lần xếp mới; "Mở lại" khôi phục đúng đơn và kết quả.
+
 ## Chuyển dữ liệu
 - [ ] Menu ⋯ → Xuất file: bảng chia sẻ (hoặc tải file) → gửi sang máy tính → Nhập file trên máy tính → dữ liệu giống hệt.

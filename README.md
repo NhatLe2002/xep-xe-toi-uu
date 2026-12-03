@@ -7,7 +7,10 @@ Web app (PWA) chạy trên cả máy tính và điện thoại: chia đơn hàng
 - Khai báo nhiều loại xe: tải trọng (kg), thể tích (m³), phí cố định/chuyến, chi phí/km, số xe, km tối đa/chuyến.
 - Tối ưu: chọn số chuyến, loại xe cho từng chuyến, thứ tự giao. So sánh với phương án "mỗi đơn 1 chuyến".
 - Mỗi chuyến có link **Dẫn đường Google Maps** và nút **Sao chép/Chia sẻ cho tài xế**.
-- Dữ liệu lưu trên thiết bị; menu ⋯ → Xuất/Nhập file `.json` để chuyển giữa máy tính và điện thoại.
+- **Danh bạ điểm giao**: bấm ☆ ở một đơn để lưu, lần sau thêm nhanh bằng nút "+ Từ danh bạ" hoặc gõ tên vào ô tìm kiếm.
+- **Lịch sử**: mỗi lần Tối ưu được lưu lại, mở lại được bất cứ lúc nào.
+- Khi triển khai trên Cloudflare: đăng nhập bằng email, dữ liệu lưu trên máy chủ (D1) và dùng chung giữa điện thoại và máy tính; mất mạng vẫn dùng được, có mạng lại tự đồng bộ. Xem [DEPLOY.md](DEPLOY.md).
+- Không có máy chủ (GitHub Pages, chạy file tĩnh): dữ liệu lưu trên thiết bị; menu ⋯ → Xuất/Nhập file `.json` để chuyển giữa máy tính và điện thoại.
 - Cài lên màn hình chính điện thoại như app (cần chạy qua HTTPS).
 
 ## Chạy trên máy
@@ -18,7 +21,9 @@ Mở http://localhost:5173. Điện thoại cùng Wi-Fi: chạy `python -m http.
 (chế độ cài app/offline chỉ hoạt động khi có HTTPS — xem phần Triển khai).
 
 ## Triển khai (miễn phí, có HTTPS)
-Đây là site tĩnh, không cần build: kéo-thả cả thư mục lên Netlify Drop, hoặc đẩy lên GitHub và bật GitHub Pages / Cloudflare Pages.
+Khuyến nghị: **Cloudflare Pages + D1 + Access** để có đăng nhập và lưu dữ liệu trên máy chủ. Hướng dẫn từng bước: [DEPLOY.md](DEPLOY.md).
+
+Chỉ cần bản tĩnh (dữ liệu trên từng máy): đẩy lên GitHub Pages hoặc kéo-thả thư mục lên Netlify Drop, không cần build.
 
 ## Kiểm thử
 ```
@@ -37,4 +42,4 @@ Khoảng cách = đường chim bay × hệ số đường bộ (mặc định 1
 - Khoảng cách đường thực tế (OSRM / Google Distance Matrix).
 - Khung giờ giao hàng, thời gian dỡ hàng, ca làm của tài xế.
 - Nhập đơn từ Excel/CSV.
-- Đồng bộ dữ liệu qua máy chủ cho nhiều người dùng.
+- Nhiều kho.

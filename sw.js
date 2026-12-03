@@ -1,7 +1,7 @@
 /* Service worker: cho phép mở app khi không có mạng (bản đồ nền cần mạng). */
-const CACHE = 'xepxe-v3';
+const CACHE = 'xepxe-v4';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/app.js', 'js/optimizer.js', 'js/worker.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/optimizer.js', 'js/sync.js', 'js/worker.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
@@ -32,6 +32,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.hostname.includes('nominatim')) return; // tìm địa chỉ luôn cần mạng
+  if (url.origin === location.origin && url.pathname.includes('/api/')) return; // dữ liệu máy chủ: không bao giờ lấy từ cache
+  if (url.pathname.startsWith('/cdn-cgi/')) return; // trang đăng nhập Cloudflare Access
   // App shell: mạng trước (để luôn có bản mới), mất mạng thì lấy cache
   e.respondWith(
     fetch(e.request)
