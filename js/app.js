@@ -730,7 +730,7 @@
       const street = [p.housenumber, p.street].filter(Boolean).join(' ');
       const parts = [p.name, street, p.district, p.city || p.county, p.state].filter((x, i, a) => x && a.indexOf(x) === i);
       return { display_name: parts.join(', ') || q, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
-    });
+    }).filter((d, i, a) => a.findIndex((x) => x.display_name === d.display_name) === i); // bỏ kết quả trùng
   }
   async function doSearch(q) {
     if (!q) return;
