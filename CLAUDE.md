@@ -7,10 +7,12 @@ Web app tĩnh (HTML/CSS/JS thuần, không build, không framework) để chia �
 - `js/app.js` — toàn bộ UI, state lưu `localStorage` (key `xepxe.v1`), bản đồ Leaflet 1.9.4 (cdnjs), tìm địa chỉ qua Nominatim.
 - `js/optimizer.js` — bộ giải HFCVRP thuần (không phụ thuộc DOM); dùng được ở browser, Web Worker và Node (`module.exports`).
 - `js/worker.js` — chạy optimizer trong Web Worker.
+- `js/sync.js` — đồng bộ với máy chủ (`/api/*`): dữ liệu làm việc có phiên bản (409 khi thiết bị khác ghi trước), lịch sử lưu local key `xepxe.history`, meta key `xepxe.sync`. Không có `/api` thì tự tắt.
+- `functions/api/*` — Cloudflare Pages Functions + D1 (binding `DB`); `server/auth.js` kiểm JWT Cloudflare Access (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`), `DEV_USER` chỉ dùng khi chạy thử. Hướng dẫn triển khai: `DEPLOY.md`.
 - `sw.js`, `manifest.webmanifest`, `icons/` — PWA. Khi đổi file trong app shell, tăng `CACHE` trong `sw.js`.
 - `tests/optimizer.test.js` — chạy `node tests/optimizer.test.js`.
 
 ## Quy ước
 - Tiền tệ VND, khối lượng kg, thể tích m³, quãng đường km.
 - Mọi thay đổi optimizer phải giữ: mỗi đơn được phục vụ đúng 1 lần, không vượt tải trọng/thể tích, không vượt số xe mỗi loại. Chạy test sau khi sửa.
-- Chạy thử: `python -m http.server 5173` rồi mở http://localhost:5173.
+- Chạy thử: `python -m http.server 5173` rồi mở http://localhost:5173 (không có máy chủ). Có máy chủ: `npx wrangler pages dev . --d1 DB=local-db --binding DEV_USER=dev@local` rồi mở http://localhost:8788.

@@ -6,7 +6,8 @@
   <title>Xếp Xe Tối Ưu</title>
   <meta name="description" content="Chia đơn hàng cho xe và xếp lộ trình giao hàng với chi phí thấp nhất." />
   <meta name="theme-color" content="#1f6f5c" />
-  <link rel="manifest" href="manifest.webmanifest" />
+  <!-- use-credentials: khi app nằm sau Cloudflare Access, manifest cũng cần cookie đăng nhập -->
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
@@ -19,6 +20,7 @@
       <span>Xếp Xe Tối Ưu</span>
     </div>
     <div class="top-actions">
+      <button class="sync-status" id="syncStatus" hidden></button>
       <button class="btn ghost" id="btnMenu" aria-haspopup="true" aria-expanded="false" title="Dữ liệu">⋯</button>
       <div class="menu" id="menu" hidden>
         <button data-act="sample">Nạp dữ liệu mẫu</button>
@@ -52,6 +54,7 @@
         <button class="tab active" data-tab="orders" role="tab">Đơn hàng <span class="badge" id="cntOrders">0</span></button>
         <button class="tab" data-tab="vehicles" role="tab">Xe <span class="badge" id="cntVehicles">0</span></button>
         <button class="tab" data-tab="result" role="tab">Kết quả</button>
+        <button class="tab" data-tab="history" role="tab">Lịch sử <span class="badge" id="cntHistory">0</span></button>
         <button class="tab" data-tab="settings" role="tab">Cài đặt</button>
       </nav>
 
@@ -59,6 +62,7 @@
         <div class="depot-line" id="depotLine"></div>
         <p class="hint">Chạm lên bản đồ (chế độ <b>+ Đơn</b>) hoặc tìm địa chỉ để thêm điểm giao. Kéo ghim để chỉnh vị trí.</p>
         <div class="totals" id="orderTotals"></div>
+        <button class="btn" id="btnPlaces">+ Từ danh bạ (0)</button>
         <ul class="list" id="orderList"></ul>
       </div>
 
@@ -70,6 +74,11 @@
 
       <div class="tab-body" id="tab-result" hidden>
         <div id="resultBody"><p class="hint">Bấm <b>Tối ưu</b> để chia đơn và xếp lộ trình.</p></div>
+      </div>
+
+      <div class="tab-body" id="tab-history" hidden>
+        <p class="hint">Mỗi lần bấm Tối ưu được lưu lại (chỉnh và tính lại trong vòng 15 phút chỉ giữ lần cuối). Bấm <b>Mở lại</b> để xem lại hoặc dùng lại đơn, xe của lần đó.</p>
+        <ul class="list" id="historyList"></ul>
       </div>
 
       <div class="tab-body" id="tab-settings" hidden>
@@ -87,7 +96,7 @@
           <input type="number" step="1" min="1" max="60" id="setTime" />
           <small>Lâu hơn → thử nhiều phương án hơn, kết quả có thể rẻ hơn.</small>
         </label>
-        <p class="hint">Dữ liệu chỉ lưu trên thiết bị này. Dùng menu ⋯ → Xuất/Nhập file để chuyển giữa máy tính và điện thoại.</p>
+        <p class="hint" id="syncInfo">Dữ liệu chỉ lưu trên thiết bị này. Dùng menu ⋯ → Xuất/Nhập file để chuyển giữa máy tính và điện thoại.</p>
       </div>
 
       <div class="panel-footer">
@@ -107,8 +116,21 @@
     </div>
   </div>
 
+  <div class="dialog-backdrop" id="placesDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="placesTitle">
+      <h3 id="placesTitle">Danh bạ điểm giao</h3>
+      <input type="search" id="placesFilter" class="filter" placeholder="Lọc theo tên…" autocomplete="off" />
+      <ul class="list places" id="placesList"></ul>
+      <div class="dialog-actions">
+        <button class="btn" id="placesClose">Đóng</button>
+        <button class="btn primary" id="placesAdd" disabled>Chọn điểm để thêm</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="js/optimizer.js"></script>
+  <script src="js/sync.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -249,3 +249,41 @@ button, input { font: inherit; color: inherit; }
   input, textarea { font-size: 16px !important; }
   .route-actions a, .route-actions button { padding: 9px 12px; }
 }
+
+/* ---------- Đồng bộ, danh bạ, lịch sử ---------- */
+.top-actions { display: flex; align-items: center; gap: 4px; }
+.sync-status {
+  border: 0; background: none; cursor: pointer; font-size: 17px; line-height: 1; padding: 6px 8px;
+  border-radius: 8px; color: var(--muted);
+}
+.sync-status[hidden] { display: none; }
+.sync-status:hover { background: var(--surface-2); }
+.sync-status[data-state='saved'] { color: var(--accent); }
+.sync-status[data-state='offline'], .sync-status[data-state='login'], .sync-status[data-state='error'] { color: var(--warn-ink); }
+.sync-status[data-state='checking'], .sync-status[data-state='saving'] { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#btnPlaces { width: 100%; margin-bottom: 10px; }
+.icon-btn.star.on { color: var(--warn-ink); }
+.icon-btn.star:hover { color: var(--warn-ink); }
+
+.dialog .filter {
+  width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; background: var(--bg);
+}
+.dialog .places { max-height: min(50vh, 420px); overflow: auto; margin: 0; }
+.place-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.place-row label { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.place-row input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+.place-row span { display: flex; flex-direction: column; min-width: 0; }
+.place-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-row small { color: var(--muted); }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.dialog-actions .btn { flex: 1; }
+
+.hist .route-meta { margin-top: 4px; }
+.hist-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.hist-foot b { font-size: 16px; }
+.muted { color: var(--muted); }

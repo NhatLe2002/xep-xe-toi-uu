@@ -21,8 +21,21 @@
       { id: uid(), name: 'Xe tải 3.5 tấn', capacityKg: 3500, capacityM3: 16, fixedCost: 700000, costPerKm: 10000, count: 2, maxKm: '' },
     ],
     settings: { roadFactor: 1.35, returnToDepot: true, timeLimitSec: 3 },
+    places: [], // danh bạ điểm giao dùng lại được: {id, name, lat, lng, weight, volume}
     result: null,
   });
+  // Chuẩn hoá dữ liệu đọc từ máy / máy chủ / file
+  function normalize(s) {
+    const d = defaultState();
+    return Object.assign(d, s, {
+      settings: Object.assign(d.settings, (s && s.settings) || {}),
+      places: Array.isArray(s && s.places) ? s.places : [],
+      orders: Array.isArray(s && s.orders) ? s.orders : [],
+      vehicles: Array.isArray(s && s.vehicles) ? s.vehicles : d.vehicles,
+    });
+  }
+  // Phần dữ liệu được đồng bộ lên máy chủ
+  const syncData = () => ({ depot: state.depot, orders: state.orders, vehicles: state.vehicles, settings: state.settings, places: state.places, result: state.result });
 
   let state = load() || defaultState();
   let mode = 'order';
@@ -32,18 +45,22 @@
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return null;
-      const s = JSON.parse(raw);
-      return Object.assign(defaultState(), s, { settings: Object.assign(defaultState().settings, s.settings || {}) });
+      return normalize(JSON.parse(raw));
     } catch (e) {
       return null;
     }
   }
   let saveTimer;
-  function save() {
+  function saveLocal() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* bộ nhớ không khả dụng */ }
     }, 200);
+  }
+  // Lưu trên máy ngay, rồi đồng bộ lên máy chủ (nếu có)
+  function save() {
+    saveLocal();
+    if (window.XSync) XSync.markDirty();
   }
   function invalidateResult() {
     if (state.result) {
@@ -254,6 +271,7 @@
         <div class="item-head">
           <span class="num">${i + 1}</span>
           <input class="name" data-f="name" value="${esc(o.name)}" aria-label="Tên đơn" />
+          <button class="icon-btn star${placeOf(o) ? ' on' : ''}" data-act="place" title="${placeOf(o) ? 'Đã có trong danh bạ (chạm để cập nhật)' : 'Lưu vào danh bạ điểm giao'}">${placeOf(o) ? '★' : '☆'}</button>
           <button class="icon-btn" data-act="locate" title="Xem trên bản đồ">◎</button>
           <button class="icon-btn" data-act="del" title="Xoá">✕</button>
         </div>
@@ -285,6 +303,9 @@
     if (btn.dataset.act === 'del') {
       state.orders = state.orders.filter((x) => x.id !== id);
       save(); renderOrders(); refreshMarkers(); invalidateResult();
+    } else if (btn.dataset.act === 'place') {
+      const o = state.orders.find((x) => x.id === id);
+      if (o) savePlace(o);
     } else if (btn.dataset.act === 'locate') {
       const o = state.orders.find((x) => x.id === id);
       if (o) { map.setView([o.lat, o.lng], Math.max(map.getZoom(), 15)); orderMarkers.get(id)?.openTooltip(); }
@@ -301,6 +322,80 @@
       // Trên điện thoại không tự mở bàn phím để không che bản đồ
       if (w && window.matchMedia('(min-width: 821px)').matches) { w.focus(); w.select(); }
     }
+  }
+
+  // ---------------- Danh bạ điểm giao ----------------
+  const placeOf = (o) => (o.placeId && state.places.find((p) => p.id === o.placeId)) || null;
+  function savePlace(o) {
+    const fields = { name: o.name, lat: o.lat, lng: o.lng, weight: o.weight, volume: o.volume };
+    let p = placeOf(o);
+    if (p) { Object.assign(p, fields); toast('Đã cập nhật "' + o.name + '" trong danh bạ'); }
+    else {
+      p = Object.assign({ id: uid() }, fields);
+      state.places.push(p);
+      o.placeId = p.id;
+      toast('Đã lưu "' + o.name + '" vào danh bạ');
+    }
+    save(); renderOrders(); renderPlacesBtn();
+  }
+  function renderPlacesBtn() {
+    $('#btnPlaces').textContent = `+ Từ danh bạ (${state.places.length})`;
+  }
+  function orderFromPlace(p) {
+    return { id: uid(), placeId: p.id, name: p.name, lat: p.lat, lng: p.lng, weight: p.weight === '' ? 100 : p.weight, volume: p.volume === '' ? 0.5 : p.volume };
+  }
+  function renderPlacesDialog() {
+    const q = $('#placesFilter').value.trim().toLowerCase();
+    const inOrders = new Set(state.orders.map((o) => o.placeId).filter(Boolean));
+    const list = state.places.filter((p) => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    $('#placesList').innerHTML = list.length
+      ? list.map((p) => `<li class="place-row" data-id="${p.id}">
+          <label><input type="checkbox" ${inOrders.has(p.id) ? 'disabled checked' : ''} />
+          <span><b>${esc(p.name)}</b><small>${fmt(p.weight, 0)} kg · ${fmt(p.volume, 2)} m³${inOrders.has(p.id) ? ' · đã có trong đơn' : ''}</small></span></label>
+          <button class="icon-btn" data-act="del" title="Xoá khỏi danh bạ">✕</button>
+        </li>`).join('')
+      : `<li class="hint">${state.places.length ? 'Không có điểm nào khớp.' : 'Danh bạ trống. Bấm ☆ ở một đơn để lưu điểm giao hay dùng.'}</li>`;
+    updatePlacesAddBtn();
+  }
+  function updatePlacesAddBtn() {
+    const n = $$('#placesList input[type=checkbox]:checked:not(:disabled)').length;
+    const b = $('#placesAdd');
+    b.disabled = !n;
+    b.textContent = n ? `Thêm ${n} đơn` : 'Chọn điểm để thêm';
+  }
+  $('#btnPlaces').addEventListener('click', () => {
+    $('#placesFilter').value = '';
+    renderPlacesDialog();
+    $('#placesDialog').hidden = false;
+  });
+  $('#placesFilter').addEventListener('input', renderPlacesDialog);
+  $('#placesList').addEventListener('change', updatePlacesAddBtn);
+  $('#placesList').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-act="del"]');
+    if (!del) return;
+    const id = del.closest('.place-row').dataset.id;
+    const p = state.places.find((x) => x.id === id);
+    if (!p || !confirm(`Xoá "${p.name}" khỏi danh bạ? (Đơn hiện tại không bị xoá)`)) return;
+    state.places = state.places.filter((x) => x.id !== id);
+    state.orders.forEach((o) => { if (o.placeId === id) o.placeId = undefined; });
+    save(); renderPlacesDialog(); renderPlacesBtn(); renderOrders();
+  });
+  $('#placesAdd').addEventListener('click', () => {
+    const ids = $$('#placesList input[type=checkbox]:checked:not(:disabled)').map((c) => c.closest('.place-row').dataset.id);
+    const added = ids.map((id) => state.places.find((p) => p.id === id)).filter(Boolean).map(orderFromPlace);
+    state.orders.push(...added);
+    $('#placesDialog').hidden = true;
+    save(); renderOrders(); refreshMarkers(); invalidateResult(); fitAll();
+    switchTab('orders');
+    toast(`Đã thêm ${added.length} đơn từ danh bạ`);
+  });
+  $('#placesClose').addEventListener('click', () => { $('#placesDialog').hidden = true; });
+  $('#placesDialog').addEventListener('click', (e) => { if (e.target.id === 'placesDialog') e.target.hidden = true; });
+
+  // Tìm địa chỉ: điểm trong danh bạ khớp tên được gợi ý trước (dùng được cả khi mất mạng)
+  function matchPlaces(q) {
+    const k = q.toLowerCase();
+    return state.places.filter((p) => p.name.toLowerCase().includes(k)).slice(0, 4);
   }
 
   // ---------------- Vehicles tab ----------------
@@ -408,7 +503,7 @@
       renderResult(); drawRoutes(); refreshMarkers();
       switchTab('result');
       if (!res.ok) toast(res.error);
-      else fitAll();
+      else { fitAll(); recordHistory(); }
     } catch (err) {
       toast('Lỗi khi tính: ' + err.message);
     } finally {
@@ -565,26 +660,51 @@
   sInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     const q = sInput.value.trim();
-    if (q.length < 3) { sList.hidden = true; return; }
-    searchTimer = setTimeout(() => doSearch(q), 600);
+    if (q.length < 2) { sList.hidden = true; return; }
+    showResults(q, null);
+    if (q.length >= 3) searchTimer = setTimeout(() => doSearch(q), 600);
   });
   sInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(searchTimer); doSearch(sInput.value.trim()); } });
+  // data = null: chỉ hiện điểm trong danh bạ (chưa có kết quả bản đồ); [] / mảng: kèm kết quả; 'err': lỗi mạng
+  function showResults(q, data) {
+    const places = mode === 'depot' ? [] : matchPlaces(q);
+    let html = places.map((p) => `<li tabindex="0" data-p="${p.id}">★ ${esc(p.name)} <small>(danh bạ)</small></li>`).join('');
+    if (Array.isArray(data)) {
+      html += data.map((d, i) => `<li tabindex="0" data-i="${i}">${esc(d.display_name)}</li>`).join('');
+      if (!data.length && !places.length) html = '<li>Không tìm thấy</li>';
+      sList._data = data;
+    } else if (data === 'err') {
+      html += '<li>Không tìm được địa chỉ (kiểm tra kết nối mạng)</li>';
+    }
+    sList.innerHTML = html;
+    sList.hidden = !html;
+  }
   async function doSearch(q) {
     if (!q) return;
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=vi&countrycodes=vn&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       const data = await res.json();
-      if (!data.length) { sList.innerHTML = '<li>Không tìm thấy</li>'; sList.hidden = false; return; }
-      sList.innerHTML = data.map((d, i) => `<li tabindex="0" data-i="${i}">${esc(d.display_name)}</li>`).join('');
-      sList.hidden = false;
-      sList._data = data;
+      if (sInput.value.trim() !== q) return; // người dùng đã gõ tiếp
+      showResults(q, data);
     } catch (e) {
-      sList.innerHTML = '<li>Không tìm được (kiểm tra kết nối mạng)</li>';
-      sList.hidden = false;
+      showResults(q, 'err');
     }
   }
   sList.addEventListener('click', (e) => {
+    const lp = e.target.closest('li[data-p]');
+    if (lp) {
+      const p = state.places.find((x) => x.id === lp.dataset.p);
+      sList.hidden = true;
+      sInput.value = '';
+      if (!p) return;
+      const o = orderFromPlace(p);
+      state.orders.push(o);
+      map.setView([o.lat, o.lng], Math.max(map.getZoom(), 15));
+      save(); renderOrders(); refreshMarkers(); invalidateResult();
+      switchTab('orders'); flashOrder(o.id, true);
+      return;
+    }
     const li = e.target.closest('li[data-i]');
     if (!li) return;
     const d = sList._data[Number(li.dataset.i)];
@@ -597,6 +717,101 @@
     else addOrder(lat, lng, short);
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.search')) sList.hidden = true; });
+
+  // ---------------- Lịch sử các lần xếp xe ----------------
+  // Mỗi lần Tối ưu thành công được lưu lại. Bấm Tối ưu nhiều lần liên tiếp (chỉnh rồi tính lại)
+  // trong vòng 15 phút thì chỉ giữ lần cuối, để lịch sử không bị đầy các bản nháp.
+  const DRAFT_WINDOW_MS = 15 * 60 * 1000;
+  let lastHistory = null; // {id, at} của lần lưu gần nhất trong phiên này
+  let historyItems = [];
+  function recordHistory() {
+    if (!window.XSync || !state.result || !state.result.ok) return;
+    const r = state.result;
+    const now = Date.now();
+    const id = lastHistory && now - lastHistory.at < DRAFT_WINDOW_MS ? lastHistory.id : 'h' + now.toString(36) + uid();
+    lastHistory = { id, at: now };
+    XSync.addHistory({
+      id,
+      createdAt: new Date(now).toISOString(),
+      summary: { orders: state.orders.length, routes: r.routes.length, totalCost: r.totalCost, totalKm: r.totalKm, depot: state.depot ? state.depot.name : '' },
+      snapshot: JSON.parse(JSON.stringify({ depot: state.depot, orders: state.orders, vehicles: state.vehicles, settings: state.settings, result: r })),
+    });
+  }
+  function renderHistory() {
+    const ul = $('#historyList');
+    if (!historyItems.length) { ul.innerHTML = '<li class="hint">Chưa có lần xếp xe nào. Mỗi lần bấm Tối ưu sẽ được lưu ở đây.</li>'; return; }
+    const dt = (iso) => new Date(iso).toLocaleString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    ul.innerHTML = historyItems.map((h) => {
+      const m = h.summary || {};
+      return `<li class="item hist" data-id="${esc(h.id)}">
+        <div class="item-head"><b style="flex:1">${esc(dt(h.createdAt))}</b>
+          ${h.synced ? '' : '<small class="muted" title="Chưa lưu lên máy chủ">⏳</small>'}
+          <button class="icon-btn" data-act="del" title="Xoá khỏi lịch sử">✕</button></div>
+        <div class="route-meta">${esc(m.depot || 'Kho')} · ${fmt(m.orders, 0)} đơn · ${fmt(m.routes, 0)} chuyến · ${fmt(m.totalKm)} km</div>
+        <div class="hist-foot"><b>${vnd(m.totalCost)}</b><button class="btn" data-act="open">Mở lại</button></div>
+      </li>`;
+    }).join('');
+  }
+  $('#historyList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    const li = e.target.closest('.hist');
+    if (!btn || !li) return;
+    const id = li.dataset.id;
+    if (btn.dataset.act === 'del') {
+      if (confirm('Xoá lần xếp xe này khỏi lịch sử?')) XSync.deleteHistory(id);
+      return;
+    }
+    if (!confirm('Mở lại lần xếp này? Kho, xe, đơn và kết quả hiện tại sẽ được thay bằng dữ liệu của lần đó (danh bạ giữ nguyên).')) return;
+    try {
+      const h = await XSync.getHistory(id);
+      if (!h || !h.snapshot) { toast('Không tải được dữ liệu lần này (cần có mạng)'); return; }
+      state = normalize(Object.assign({}, h.snapshot, { places: state.places }));
+      lastHistory = null;
+      afterDataChange();
+      switchTab('result');
+      toast('Đã mở lại lần xếp ' + new Date(h.createdAt).toLocaleString('vi-VN'));
+    } catch (err) { toast('Không tải được: ' + err.message); }
+  });
+
+  // ---------------- Đồng bộ máy chủ ----------------
+  const SYNC_TEXT = {
+    off: ['', ''],
+    checking: ['⟳', 'Đang kết nối máy chủ…'],
+    pending: ['●', 'Có thay đổi chưa lưu lên máy chủ'],
+    saving: ['⟳', 'Đang lưu lên máy chủ…'],
+    saved: ['☁', 'Đã lưu lên máy chủ'],
+    offline: ['⚠', 'Mất mạng: đang lưu trên máy, sẽ gửi lên máy chủ khi có mạng'],
+    login: ['⚠', 'Phiên đăng nhập hết hạn: tải lại trang để đăng nhập'],
+    error: ['⚠', 'Không lưu được lên máy chủ, sẽ thử lại'],
+  };
+  function onSyncStatus(st, email) {
+    const el = $('#syncStatus');
+    const [icon, text] = SYNC_TEXT[st] || SYNC_TEXT.off;
+    el.hidden = st === 'off';
+    el.dataset.state = st;
+    el.textContent = icon;
+    el.title = text + (email ? ' · ' + email : '');
+    el.setAttribute('aria-label', el.title);
+    $('#syncInfo').textContent = st === 'off'
+      ? 'Dữ liệu chỉ lưu trên thiết bị này. Dùng menu ⋯ → Xuất/Nhập file để chuyển giữa máy tính và điện thoại.'
+      : `${text}${email ? ' (' + email + ')' : ''}. Kho, xe, đơn, danh bạ, cài đặt và lịch sử được lưu trên máy chủ và dùng chung giữa các thiết bị đăng nhập cùng email.`;
+  }
+  $('#syncStatus').addEventListener('click', () => {
+    const st = $('#syncStatus').dataset.state;
+    if (st === 'login') location.reload();
+    else { toast($('#syncStatus').title); XSync.pull(); }
+  });
+  function applyRemote(data) {
+    state = normalize(Object.assign({}, data));
+    selectedRoute = -1;
+    saveLocal(); renderAll(); fitAll();
+    if (mode === 'depot' && state.depot) setMode('order'); // thiết bị mới: đã có kho từ máy chủ
+    toast('Đã tải dữ liệu mới nhất từ máy chủ');
+  }
+  async function askConflict(updatedAt) {
+    const when = updatedAt ? new Date(updatedAt).toLocaleString('vi-VN') : 'gần đây';
+    return confirm(`Dữ liệu trên máy chủ đã được sửa từ thiết bị khác (lúc ${when}), khác với dữ liệu trên máy này.\n\nOK: dùng dữ liệu trên máy chủ (bỏ thay đổi trên máy này).\nHuỷ: giữ dữ liệu trên máy này và ghi đè lên máy chủ.`);
+  }
 
   // ---------------- Menu: sample / import / export ----------------
   const menu = $('#menu');
@@ -614,11 +829,11 @@
     if (act === 'export') exportData();
     if (act === 'import') $('#fileInput').click();
     if (act === 'clearOrders' && confirm('Xoá tất cả đơn hàng?')) { state.orders = []; state.result = null; afterDataChange(); }
-    if (act === 'reset' && confirm('Xoá toàn bộ dữ liệu (kho, xe, đơn, cài đặt) trên thiết bị này?')) { state = defaultState(); afterDataChange(); }
+    if (act === 'reset' && confirm('Xoá toàn bộ dữ liệu làm việc (kho, xe, đơn, danh bạ, cài đặt)' + (XSync.enabled ? ' trên máy này và trên máy chủ' : ' trên thiết bị này') + '? Lịch sử vẫn được giữ.')) { state = defaultState(); afterDataChange(); }
   });
 
   function exportData() {
-    const data = { app: 'xep-xe-toi-uu', version: 1, exportedAt: new Date().toISOString(), depot: state.depot, orders: state.orders, vehicles: state.vehicles, settings: state.settings };
+    const data = { app: 'xep-xe-toi-uu', version: 1, exportedAt: new Date().toISOString(), depot: state.depot, orders: state.orders, vehicles: state.vehicles, settings: state.settings, places: state.places };
     const fname = `xep-xe-${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     // Trên điện thoại: mở bảng chia sẻ (gửi thẳng qua Zalo/Drive/email); nếu không được thì tải file về
@@ -645,11 +860,12 @@
     try {
       const d = JSON.parse(await f.text());
       if (!Array.isArray(d.orders) || !Array.isArray(d.vehicles)) throw new Error('File không đúng định dạng');
-      state = Object.assign(defaultState(), {
+      state = normalize({
         depot: d.depot || null,
         orders: d.orders,
         vehicles: d.vehicles,
-        settings: Object.assign(defaultState().settings, d.settings || {}),
+        settings: d.settings,
+        places: Array.isArray(d.places) ? d.places : state.places,
         result: null,
       });
       afterDataChange();
@@ -674,6 +890,7 @@
       depot,
       orders: pts.map(([name, lat, lng, weight, volume]) => ({ id: uid(), name, lat, lng, weight, volume })),
       settings: state.settings,
+      places: state.places,
     });
     afterDataChange();
     setMode('order');
@@ -686,7 +903,7 @@
   }
 
   function renderAll() {
-    renderDepot(); renderOrders(); renderVehicles(); renderSettings(); renderResult();
+    renderDepot(); renderOrders(); renderVehicles(); renderSettings(); renderResult(); renderPlacesBtn();
     refreshMarkers(); drawRoutes();
   }
 
@@ -695,6 +912,18 @@
   if (state.depot || state.orders.length) fitAll();
   setMode(state.depot ? 'order' : 'depot');
   if (!state.depot && !state.orders.length) toast('Bắt đầu: chạm bản đồ để đặt kho, hoặc menu ⋯ → Nạp dữ liệu mẫu', 4500);
+
+  // Xin trình duyệt không tự xoá dữ liệu của app khi máy thiếu dung lượng
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  XSync.init({
+    hasLocalData: () => !!(state.depot || state.orders.length || state.places.length),
+    getData: syncData,
+    applyData: applyRemote,
+    onStatus: onSyncStatus,
+    askConflict,
+    onHistory: (items) => { historyItems = items; $('#cntHistory').textContent = items.length; renderHistory(); },
+  });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
