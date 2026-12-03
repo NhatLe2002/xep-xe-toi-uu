@@ -82,10 +82,34 @@
 
   // ---------------- Map ----------------
   const map = L.map('map', { zoomControl: true }).setView([16.0, 106.5], 6);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap',
-  }).addTo(map);
+  // Nền bản đồ: thử OpenStreetMap trước; một số mạng chặn máy chủ ô bản đồ của OSM,
+  // khi đó tự chuyển sang CARTO (cũng dùng dữ liệu OSM) và nhớ lựa chọn trên máy này.
+  const TILE_KEY = 'xepxe.tiles';
+  const TILES = {
+    osm: ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }],
+    carto: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO' }],
+  };
+  let tileSource = 'osm';
+  try { if (localStorage.getItem(TILE_KEY) === 'carto') tileSource = 'carto'; } catch (e) { /* bỏ qua */ }
+  let tileLayer = null;
+  function useTiles(src) {
+    tileSource = src;
+    if (tileLayer) map.removeLayer(tileLayer);
+    tileLayer = L.tileLayer(TILES[src][0], TILES[src][1]).addTo(map);
+    if (src === 'osm') {
+      let ok = 0, fail = 0;
+      tileLayer.on('tileload', () => { ok++; });
+      tileLayer.on('tileerror', () => {
+        fail++;
+        // Chỉ đổi khi có mạng mà không tải được ô nào (mất mạng thì không đổi)
+        if (!ok && fail >= 3 && navigator.onLine) {
+          try { localStorage.setItem(TILE_KEY, 'carto'); } catch (e) { /* bỏ qua */ }
+          useTiles('carto');
+        }
+      });
+    }
+  }
+  useTiles(tileSource);
 
   const orderLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
