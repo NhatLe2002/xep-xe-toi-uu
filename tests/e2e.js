@@ -36,6 +36,12 @@ async function newPage(browser, opts = {}, { blockOsm = false } = {}) {
   page.on('dialog', (d) => { page.dialogs.push(d.message()); (page.onDialog ? page.onDialog(d) : d.accept()); });
   await page.route(/cdnjs\.cloudflare\.com\/.*leaflet\.min\.(js|css)/, (r) =>
     r.fulfill({ path: path.join(LEAFLET_DIR, r.request().url().endsWith('.js') ? 'leaflet.js' : 'leaflet.css') }));
+  // Bản đồ vector: thư viện lấy từ node_modules; kiểu bản đồ giả lập chỉ có nền (chặn khi blockOsm để thử dự phòng)
+  const NM = path.join(LEAFLET_DIR, '..', '..');
+  await page.route(/maplibre-gl\.min\.(js|css)$/, (r) => r.fulfill({ path: path.join(NM, 'maplibre-gl/dist', r.request().url().endsWith('.js') ? 'maplibre-gl.js' : 'maplibre-gl.css') }));
+  await page.route(/leaflet-maplibre-gl\.min\.js$/, (r) => r.fulfill({ path: path.join(NM, '@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js') }));
+  await page.route(/tiles\.openfreemap\.org/, (r) => (blockOsm ? r.abort() : r.fulfill({ contentType: 'application/json',
+    body: JSON.stringify({ version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#f2efe9' } }] }) })));
   await page.route(/tile\.openstreetmap\.org/, (r) => (blockOsm ? r.abort() : r.fulfill({ path: PNG })));
   await page.route(/tile\.openstreetmap\.de|arcgisonline/, (r) => r.fulfill({ path: PNG }));
   // Photon: máy chủ tìm địa chỉ dự phòng khi Nominatim bị chặn
@@ -81,6 +87,16 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   ok((await txt(p, '#depotLine')).includes('10.80000'), 'nút 📍 đặt kho tại vị trí hiện tại');
   for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.6, 0.7]]) await clickMap(p, fx, fy);
   ok((await txt(p, '#cntOrders')) === '3', 'chạm bản đồ thêm 3 đơn');
+  ok(await p.waitForSelector('.leaflet-gl-layer canvas', { timeout: 8000 }).then(() => true, () => false), 'nền mặc định là bản đồ vector (OpenFreeMap)');
+  await p.click('.base-ctl [data-base="sat"]');
+  ok((await p.waitForSelector('img.leaflet-tile[src*="World_Imagery"]', { timeout: 5000 }).then(() => true, () => false)), 'đổi nền Vệ tinh');
+  await p.click('.base-ctl [data-base="street"]');
+  ok((await p.waitForSelector('img.leaflet-tile[src*="tile.openstreetmap.org"], img.leaflet-tile[src*="World_Street_Map"]', { timeout: 5000 }).then(() => true, () => false)) && !(await p.$('.leaflet-gl-layer')), 'đổi nền Đường phố');
+  await p.click('.base-ctl [data-base="vector"]');
+  ok(await p.waitForSelector('.leaflet-gl-layer canvas', { timeout: 8000 }).then(() => true, () => false), 'đổi lại nền Bản đồ');
+  await clickMap(p, 0.45, 0.55);
+  ok((await txt(p, '#cntOrders')) === '4', 'trên nền vector vẫn chạm bản đồ thêm đơn được');
+  await p.click('#orderList .item:nth-child(4) [data-act="del"]');
   await p.fill('#orderList .item:nth-child(1) input.name', 'Khách A');
   await p.fill('#orderList .item:nth-child(1) [data-f="weight"]', '250');
   await p.fill('#orderList .item:nth-child(1) [data-f="volume"]', '1.5');
@@ -322,8 +338,10 @@ const menu = async (p, act) => { await p.click('#btnMenu'); await p.click(`#menu
   ok((await txt(r, '#cntOrders')) === '16', 'tải lại vẫn còn đơn');
   ok((await count(r, '.route')) > 0, 'tải lại vẫn còn kết quả');
   ok((await txt(r, '#cntHistory')) === '1', 'lịch sử lưu trên máy');
-  const host = await r.$eval('.leaflet-tile', (i) => new URL(i.src).hostname);
-  ok(host === 'server.arcgisonline.com', 'OSM bị chặn → tự dùng nền Esri', host);
+  await r.waitForSelector('img.leaflet-tile', { timeout: 15000 }).catch(() => null);
+  await r.waitForTimeout(1500);
+  const host = await r.$eval('img.leaflet-tile', (i) => new URL(i.src).hostname).catch(() => 'none');
+  ok(host === 'server.arcgisonline.com', 'OpenFreeMap và OSM bị chặn → tự dùng nền Esri', host);
   ok(!r.errors.length, 'không có lỗi JavaScript', r.errors);
   await C.ctx.close();
 

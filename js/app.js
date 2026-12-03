@@ -82,38 +82,137 @@
 
   // ---------------- Map ----------------
   const map = L.map('map', { zoomControl: true }).setView([16.0, 106.5], 6);
-  // Nền bản đồ: thử lần lượt các máy chủ ô bản đồ miễn phí, không cần khoá API.
-  // Một số mạng chặn tile.openstreetmap.org; khi máy chủ đang dùng không tải được ô nào
-  // thì tự chuyển sang máy chủ kế tiếp và nhớ lựa chọn trên máy này.
+  // ---------------- Nền bản đồ ----------------
+  // Mặc định: bản đồ vector OpenFreeMap (dữ liệu OpenStreetMap, miễn phí, không cần khoá API), nhìn gần giống
+  // Google Maps và zoom mượt. Nếu máy không hỗ trợ WebGL hoặc không tải được thì dùng ảnh ô (raster):
+  // thử lần lượt các máy chủ miễn phí (một số mạng chặn tile.openstreetmap.org) và nhớ máy chủ dùng được.
+  // Người dùng đổi nền bằng nút lớp bản đồ ở góc phải dưới; lựa chọn lưu trên máy này.
+  const BASE_KEY = 'xepxe.base';
   const TILE_KEY = 'xepxe.tiles3';
+  const VECTOR_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+  const VECTOR_LIBS = [
+    ['css', 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css'],
+    ['js', 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js'],
+    ['js', 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.min.js'],
+  ];
   const TILES = [
     ['osm', 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }],
     // Esri tải nhanh gấp ~2 lần openstreetmap.de khi đo từ Việt Nam (máy chủ CDN toàn cầu)
     ['esri', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }],
     ['osmde', 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }],
   ];
+  const SAT = ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Ảnh vệ tinh &copy; Esri' }];
+  const SAT_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
   // Mượt hơn khi zoom/kéo: giữ thêm ô quanh khung nhìn, không tải ô trung gian trong lúc đang zoom
   const TILE_OPTS = { keepBuffer: 4, updateWhenZooming: false, updateWhenIdle: true };
-  let tileIdx = 0;
-  try { tileIdx = Math.max(0, TILES.findIndex((t) => t[0] === localStorage.getItem(TILE_KEY))); } catch (e) { /* bỏ qua */ }
-  let tileLayer = null;
-  function useTiles(idx) {
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ } };
+
+  let baseLayer = null; // lớp nền đang hiện
+  let baseName = ['vector', 'street', 'sat'].includes(lsGet(BASE_KEY)) ? lsGet(BASE_KEY) : 'vector';
+  let baseToken = 0; // tăng mỗi lần đổi nền, để bỏ kết quả tải chậm của lần trước
+  function clearBase() { if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; } }
+
+  // Ảnh ô với chuỗi dự phòng
+  let tileIdx = Math.max(0, TILES.findIndex((t) => t[0] === lsGet(TILE_KEY)));
+  function useTiles(idx, token) {
     tileIdx = idx;
-    if (tileLayer) map.removeLayer(tileLayer);
-    tileLayer = L.tileLayer(TILES[idx][1], Object.assign({}, TILE_OPTS, TILES[idx][2])).addTo(map);
+    clearBase();
+    const layer = L.tileLayer(TILES[idx][1], Object.assign({}, TILE_OPTS, TILES[idx][2])).addTo(map);
+    baseLayer = layer;
     if (idx >= TILES.length - 1) return;
     let ok = 0, fail = 0;
-    tileLayer.on('tileload', () => { ok++; });
-    tileLayer.on('tileerror', () => {
+    layer.on('tileload', () => { ok++; });
+    layer.on('tileerror', () => {
       fail++;
       // Chỉ đổi khi có mạng mà không tải được ô nào (mất mạng thì không đổi)
-      if (!ok && fail >= 3 && navigator.onLine && tileIdx === idx) {
-        try { localStorage.setItem(TILE_KEY, TILES[idx + 1][0]); } catch (e) { /* bỏ qua */ }
-        useTiles(idx + 1);
+      if (!ok && fail >= 3 && navigator.onLine && token === baseToken && baseLayer === layer) {
+        lsSet(TILE_KEY, TILES[idx + 1][0]);
+        useTiles(idx + 1, token);
       }
     });
   }
-  useTiles(tileIdx);
+
+  // Tải thư viện bản đồ vector khi cần (không làm chậm lúc mở app nếu dùng nền khác)
+  let vectorLibs = null;
+  function loadVectorLibs() {
+    if (vectorLibs) return vectorLibs;
+    vectorLibs = VECTOR_LIBS.reduce((p, [kind, url]) => p.then(() => new Promise((res, rej) => {
+      const el = document.createElement(kind === 'css' ? 'link' : 'script');
+      if (kind === 'css') { el.rel = 'stylesheet'; el.href = url; } else { el.src = url; }
+      el.onload = res; el.onerror = () => rej(new Error('Không tải được ' + url));
+      document.head.appendChild(el);
+    })), Promise.resolve());
+    vectorLibs.catch(() => { vectorLibs = null; });
+    return vectorLibs;
+  }
+  const hasWebGL = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } };
+
+  function useVector(token) {
+    if (!hasWebGL()) return useTiles(tileIdx, token);
+    const fallback = () => { if (token === baseToken) useTiles(tileIdx, token); };
+    loadVectorLibs().then(() => {
+      if (token !== baseToken) return;
+      if (!window.maplibregl || !L.maplibreGL) return fallback();
+      clearBase();
+      const layer = L.maplibreGL({
+        style: VECTOR_STYLE,
+        attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &copy; OpenStreetMap',
+      }).addTo(map);
+      baseLayer = layer;
+      const gl = layer.getMaplibreMap();
+      let loaded = false;
+      let relabeled = false;
+      // Nhãn tiếng Việt: dùng tên gốc (name) thay cho tên Latin/tiếng Anh (chỉ các nhãn tên, giữ số hiệu đường)
+      gl.on('styledata', () => {
+        if (relabeled || !gl.isStyleLoaded()) return;
+        relabeled = true;
+        try {
+          for (const l of gl.getStyle().layers || []) {
+            const tf = l.type === 'symbol' && gl.getLayoutProperty(l.id, 'text-field');
+            if (tf && JSON.stringify(tf).includes('name')) gl.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name'], ['get', 'name:latin']]);
+          }
+        } catch (e) { /* bỏ qua */ }
+      });
+      gl.once('load', () => { loaded = true; });
+      // Không tải được kiểu bản đồ trong 12 giây (mạng chặn, máy chủ lỗi) → dùng ảnh ô
+      setTimeout(() => { if (!loaded && baseLayer === layer && navigator.onLine) fallback(); }, 12000);
+      gl.on('error', () => { if (!loaded && baseLayer === layer && navigator.onLine) fallback(); });
+    }, fallback);
+  }
+
+  function setBase(name) {
+    baseName = name;
+    lsSet(BASE_KEY, name);
+    const token = ++baseToken;
+    if (name === 'vector') return useVector(token);
+    if (name === 'sat') {
+      clearBase();
+      baseLayer = L.layerGroup([
+        L.tileLayer(SAT[0], Object.assign({}, TILE_OPTS, SAT[1])),
+        L.tileLayer(SAT_LABELS, Object.assign({}, TILE_OPTS, { maxZoom: 19 })),
+      ]).addTo(map);
+      return;
+    }
+    useTiles(tileIdx, token);
+  }
+
+  // Nút chọn nền bản đồ (góc phải dưới)
+  const BaseControl = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const box = L.DomUtil.create('div', 'leaflet-bar base-ctl');
+      box.innerHTML = [['vector', 'Bản đồ'], ['street', 'Đường phố (Esri)'], ['sat', 'Vệ tinh']]
+        .map(([k, t]) => `<button type="button" data-base="${k}" title="Nền: ${t}">${t}</button>`).join('');
+      L.DomEvent.disableClickPropagation(box);
+      const mark = () => box.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.base === baseName));
+      box.addEventListener('click', (e) => { const b = e.target.closest('[data-base]'); if (b && b.dataset.base !== baseName) { setBase(b.dataset.base); mark(); } });
+      mark();
+      return box;
+    },
+  });
+  new BaseControl().addTo(map);
+  setBase(baseName);
 
   const orderLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
